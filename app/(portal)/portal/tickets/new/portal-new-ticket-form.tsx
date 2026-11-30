@@ -44,6 +44,11 @@ export function PortalNewTicketForm({ onCancel }: { onCancel?: () => void }) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!subjectOk || !bodyOk) {
+      setError('Συμπληρώστε θέμα τουλάχιστον 3 χαρακτήρων και περιγραφή τουλάχιστον 10 χαρακτήρων.');
+      return;
+    }
+
     const fileError = validateFiles(files);
     if (fileError) {
       setError(fileError);
@@ -175,7 +180,7 @@ export function PortalNewTicketForm({ onCancel }: { onCancel?: () => void }) {
       </div>
 
       <div className="flex gap-2 pt-1">
-        <Button type="submit" variant="primary" disabled={pending || !subjectOk || !bodyOk}>
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? 'Υποβολή…' : 'Υποβολή'}
         </Button>
         {onCancel && (

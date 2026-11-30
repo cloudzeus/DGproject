@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Modal } from '@/components/ui/modal';
 import { PortalNewTicketForm } from './new/portal-new-ticket-form';
 
@@ -26,14 +27,15 @@ export function NewTicketButton({
         {children}
       </button>
 
-      {open && (
+      {open && createPortal(
         <Modal
           title="Νέο αίτημα"
           description="Περιγράψτε το θέμα. Θα λάβετε email επιβεβαίωσης και θα μπορείτε να παρακολουθείτε την πορεία του εδώ."
           onClose={() => setOpen(false)}
         >
           <PortalNewTicketForm onCancel={() => setOpen(false)} />
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </>
   );
