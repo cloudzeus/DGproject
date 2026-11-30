@@ -30,6 +30,7 @@ import { notifyTaskAssignment, notifyApprover, notifyTaskStatusChange, notifyTas
 import { canApprove, isApprovalGatedTransition } from '@/lib/approval';
 import { computeInProgressTimerUpdate } from '@/lib/task-in-progress-timer';
 import { parseBillableHours } from '@/lib/task-lifecycle';
+import { isDualConfirmedVaultRequest } from '@/lib/vault-request-policy';
 
 
 type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled';
@@ -607,8 +608,12 @@ export async function updateTask(projectId: string, taskId: string, formData: Fo
       assignees: { select: { userId: true } },
       requesters: { select: { userId: true } },
       watchers: { select: { userId: true } },
+      vaultRequest: { select: { status: true, providerConfirmedAt: true, requesterConfirmedAt: true } },
     },
   });
+  if (input.status === 'done' && previous?.vaultRequest && !isDualConfirmedVaultRequest(previous.vaultRequest)) {
+    return { ok: false, error: 'Η ολοκλήρωση γίνεται από το Vault αφού επιβεβαιώσουν και οι δύο πλευρές.' };
+  }
   const previousAssigneeIds = new Set(previous?.assignees.map((a) => a.userId) ?? []);
   const previousRequesterIds = new Set(previous?.requesters.map((r) => r.userId) ?? []);
   const previousWatcherIds = new Set(previous?.watchers.map((w) => w.userId) ?? []);
@@ -880,6 +885,7 @@ export async function updateTaskStatus(projectId: string, taskId: string, status
         assignees: { select: { userId: true } },
         requesters: { select: { userId: true } },
         watchers: { select: { userId: true } },
+        vaultRequest: { select: { status: true, providerConfirmedAt: true, requesterConfirmedAt: true } },
       },
     }),
     prisma.project.findUnique({
@@ -888,6 +894,9 @@ export async function updateTaskStatus(projectId: string, taskId: string, status
     }),
   ]);
   if (!previous || !project) return { ok: false, error: 'Δεν βρέθηκε.' };
+  if (status === 'done' && previous.vaultRequest && !isDualConfirmedVaultRequest(previous.vaultRequest)) {
+    return { ok: false, error: 'Η ολοκλήρωση γίνεται από το Vault αφού επιβεβαιώσουν και οι δύο πλευρές.' };
+  }
 
   const from = previous?.status ?? null;
 

@@ -24,6 +24,8 @@ import type {
   VaultSecretInput,
   VaultSecretMetadata,
 } from '@/lib/vault-types';
+import type { VaultRequestView } from '@/lib/vault-request-types';
+import { ProjectVaultRequests } from './project-vault-requests';
 import {
   createVaultSecret,
   deleteVaultSecret,
@@ -44,8 +46,11 @@ type Props = {
   projectId: string;
   secrets: VaultSecretMetadata[];
   auditEntries: VaultAuditEntry[];
+  requests: VaultRequestView[];
+  currentUserId: string;
   currentUserEmail: string;
   eligibleUsers: VaultEligibleUser[];
+  initialRequestId?: string | null;
 };
 
 const CATEGORY_LABELS: Record<VaultCategory, string> = {
@@ -80,9 +85,13 @@ export function ProjectVaultTab({
   projectId,
   secrets,
   auditEntries,
+  requests,
+  currentUserId,
   currentUserEmail,
   eligibleUsers,
+  initialRequestId,
 }: Props) {
+  const [section, setSection] = useState<'secrets' | 'requests'>(initialRequestId ? 'requests' : 'secrets');
   const [editor, setEditor] = useState<{ secret?: VaultSecretMetadata } | null>(null);
   const [revealing, setRevealing] = useState<VaultSecretMetadata | null>(null);
   const [sharing, setSharing] = useState<VaultSecretMetadata | null>(null);
@@ -136,12 +145,48 @@ export function ProjectVaultTab({
         </p>
       </div>
 
+      <div className="flex gap-1 rounded-lg bg-fluent-neutral-4 p-1" role="tablist" aria-label="Περιεχόμενο Vault">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'secrets'}
+          onClick={() => setSection('secrets')}
+          className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm font-semibold ${section === 'secrets' ? 'bg-white text-fluent-blue-700 shadow-fluent-2' : 'text-fluent-neutral-60'}`}
+        >
+          <Key20Regular /> Μυστικά <span className="text-xs">({secrets.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'requests'}
+          onClick={() => setSection('requests')}
+          className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm font-semibold ${section === 'requests' ? 'bg-white text-fluent-blue-700 shadow-fluent-2' : 'text-fluent-neutral-60'}`}
+        >
+          <ArrowSync20Regular /> Αιτήματα <span className="text-xs">({requests.length})</span>
+        </button>
+      </div>
+
       {message && (
         <div role="status" className="rounded-md border border-black/5 bg-white px-4 py-3 text-sm text-fluent-neutral-80">
           {message}
         </div>
       )}
 
+      {section === 'requests' ? (
+        <ProjectVaultRequests
+          projectId={projectId}
+          requests={requests}
+          eligibleUsers={eligibleUsers}
+          currentUserId={currentUserId}
+          initialRequestId={initialRequestId}
+          onRevealSecret={(secretId) => {
+            const secret = secrets.find((item) => item.id === secretId);
+            if (secret) setRevealing(secret);
+            else setMessage('Το μυστικό θα εμφανιστεί μετά την ανανέωση της σελίδας.');
+          }}
+        />
+      ) : (
+        <>
       {secrets.length === 0 ? (
         <div className="rounded-xl border border-dashed border-fluent-neutral-20 bg-white px-6 py-14 text-center">
           <Key20Regular className="mx-auto mb-3 h-10 w-10 text-fluent-neutral-40" />
@@ -245,6 +290,8 @@ export function ProjectVaultTab({
           </div>
         )}
       </section>
+        </>
+      )}
 
       <AnimatePresence>
         {editor && (

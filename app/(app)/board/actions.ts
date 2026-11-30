@@ -8,6 +8,7 @@ import { computeInProgressTimerUpdate } from '@/lib/task-in-progress-timer';
 import { notifyTaskStatusChange } from '@/lib/notifications';
 import { canApprove, isApprovalGatedTransition } from '@/lib/approval';
 import { parseBillableHours } from '@/lib/task-lifecycle';
+import { isDualConfirmedVaultRequest } from '@/lib/vault-request-policy';
 import type { TaskStatus } from '@prisma/client';
 
 const STATUSES: TaskStatus[] = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled'];
@@ -66,9 +67,13 @@ export async function updateTaskStatus(taskId: string, status: TaskStatus, billa
       assignees: { select: { userId: true } },
       requesters: { select: { userId: true } },
       watchers: { select: { userId: true } },
+      vaultRequest: { select: { status: true, providerConfirmedAt: true, requesterConfirmedAt: true } },
     },
   });
   if (!previous) return { ok: false, error: 'Task not found.' };
+  if (status === 'done' && previous.vaultRequest && !isDualConfirmedVaultRequest(previous.vaultRequest)) {
+    return { ok: false, error: 'Η ολοκλήρωση γίνεται από το Vault αφού επιβεβαιώσουν και οι δύο πλευρές.' };
+  }
 
   const from = previous.status;
   const approverId = previous.project.approverId;

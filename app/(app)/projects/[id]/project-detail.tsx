@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -37,6 +38,7 @@ import { ProjectHistoryTab, type HistoryEntry } from './project-history-tab';
 import { ProposalTab, type ProposalAnalysisView } from './proposal-tab';
 import { ProjectVaultTab, type VaultEligibleUser } from './project-vault-tab';
 import type { VaultAuditEntry, VaultSecretMetadata } from '@/lib/vault-types';
+import type { VaultRequestView } from '@/lib/vault-request-types';
 import { ProjectContractTab, type ProjectContractView, type ContractCheckView } from './project-contract-tab';
 
 type AvatarUser = { name: string; avatarUrl?: string };
@@ -78,6 +80,7 @@ type ProjectDetailProps = {
   historyEntries: HistoryEntry[];
   vaultSecrets: VaultSecretMetadata[];
   vaultAuditEntries: VaultAuditEntry[];
+  vaultRequests: VaultRequestView[];
   currentUserEmail: string;
   vaultEligibleUsers: VaultEligibleUser[];
 };
@@ -147,16 +150,37 @@ export function ProjectDetail({
   historyEntries,
   vaultSecrets,
   vaultAuditEntries,
+  vaultRequests,
   currentUserEmail,
   vaultEligibleUsers,
 }: ProjectDetailProps) {
-  const [tab, setTab] = useState<Tab>('board');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const canShowTab = (candidate: string | null): candidate is Tab => TABS.some(
+    (item) => item.id === candidate
+      && (!item.privilegedOnly || isPrivileged)
+      && !(isCustomer && item.hideForCustomer),
+  );
+  const [tab, setTab] = useState<Tab>(() => canShowTab(requestedTab) ? requestedTab : 'board');
   const [shareCopied, setShareCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const stats = computeStats(project.tasks);
   const statusVariant = ({ active: 'green', planning: 'blue', on_hold: 'orange', completed: 'neutral', archived: 'neutral' } as const)[project.status];
+
+  useEffect(() => {
+    setTab(canShowTab(requestedTab) ? requestedTab : 'board');
+  }, [requestedTab, isPrivileged, isCustomer]);
+
+  function selectTab(next: Tab) {
+    setTab(next);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', next);
+    if (next !== 'vault') params.delete('request');
+    router.replace(`/projects/${project.id}?${params.toString()}`, { scroll: false });
+  }
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -251,6 +275,14 @@ export function ProjectDetail({
             <div className="flex items-center gap-2 shrink-0 relative" ref={menuRef}>
               <button
                 type="button"
+                onClick={() => selectTab('vault')}
+                className="h-9 px-4 rounded-md bg-white text-fluent-neutral-90 hover:bg-white/90 flex items-center gap-1.5 text-sm font-semibold transition-colors"
+                aria-label="Άνοιγμα Vault"
+              >
+                <LockClosed20Regular className="h-4 w-4" /> Vault
+              </button>
+              <button
+                type="button"
                 onClick={handleShare}
                 className="h-9 px-4 rounded-md bg-white/20 backdrop-blur text-white hover:bg-white/30 flex items-center gap-1.5 text-sm font-semibold transition-colors"
                 aria-label="Κοινοποίηση"
@@ -343,7 +375,7 @@ export function ProjectDetail({
       </motion.div>
 
       <div className="bg-white border-b border-black/5 px-6 lg:px-8">
-        <div className="max-w-[1600px] mx-auto flex gap-1">
+        <div className="max-w-[1600px] mx-auto flex gap-1 overflow-x-auto" aria-label="Ενότητες έργου">
           {TABS.filter((t) => (!t.privilegedOnly || isPrivileged) && !(isCustomer && t.hideForCustomer)).map((t) => {
             const active = tab === t.id;
             const questionsCount = project.tasks.reduce(
@@ -371,8 +403,8 @@ export function ProjectDetail({
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`flex items-center gap-2 px-4 h-11 text-sm font-medium transition-colors border-b-2 -mb-px ${active ? 'text-fluent-blue-700 border-fluent-blue-500' : 'text-fluent-neutral-70 border-transparent hover:text-fluent-neutral-90'}`}
+                onClick={() => selectTab(t.id)}
+                className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-4 h-11 text-sm font-medium transition-colors border-b-2 -mb-px ${active ? 'text-fluent-blue-700 border-fluent-blue-500' : 'text-fluent-neutral-70 border-transparent hover:text-fluent-neutral-90'}`}
               >
                 <t.Icon className="h-4 w-4" /> {t.label}
                 {count !== null && count > 0 && (
@@ -464,8 +496,11 @@ export function ProjectDetail({
             projectId={project.id}
             secrets={vaultSecrets}
             auditEntries={vaultAuditEntries}
+            requests={vaultRequests}
+            currentUserId={currentUserId}
             currentUserEmail={currentUserEmail}
             eligibleUsers={vaultEligibleUsers}
+            initialRequestId={searchParams.get('request')}
           />
         )}
         {tab === 'history' && !isCustomer && <ProjectHistoryTab entries={historyEntries} />}

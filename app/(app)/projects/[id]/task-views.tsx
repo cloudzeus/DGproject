@@ -14,7 +14,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import {
-  Add16Filled, Edit20Regular, Delete20Regular,
+  Add16Filled, Edit20Regular, Delete20Regular, CheckmarkCircle20Regular,
 } from '@fluentui/react-icons';
 import { AvatarStack } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -68,6 +68,7 @@ export type TaskRow = {
   dueDate: Date | null;
   estimatedHours: number | null;
   billableHours: number | null;
+  vaultRequestStatus?: 'pending' | 'awaiting_requester_confirmation' | 'changes_requested' | 'confirmed' | null;
   createdAt: Date | null;
   completedAt: Date | null;
   requester?: TaskAssigneeOption | null;
@@ -274,6 +275,21 @@ export function ListView({ projectId, projectCode, tasks, members, canEdit, proj
             <AvatarStack users={t.assignees} max={2} size="xs" />
             {canEdit && (
               <div className="flex items-center gap-1 ml-2">
+                {!t.vaultRequestStatus && !['done', 'cancelled'].includes(t.status) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      mutations.setStatus(t.id, 'done', t);
+                    }}
+                    className="flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-fluent-accent-green hover:bg-green-50"
+                    aria-label={`Ολοκλήρωση και χρεώσιμες ώρες για ${t.title}`}
+                    title="Ολοκλήρωση & χρεώσιμες ώρες"
+                  >
+                    <CheckmarkCircle20Regular className="h-4 w-4" />
+                    <span className="hidden 2xl:inline">Ολοκλήρωση & ώρες</span>
+                  </button>
+                )}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -419,6 +435,7 @@ export function BoardView({ projectId, projectCode, tasks, members, canEdit, pro
             canEdit={canEdit}
             onAdd={() => setCreating(s)}
             onEdit={setEditing}
+            onComplete={(task) => mutations.setStatus(task.id, 'done', task)}
             useDnd={mounted && canEdit}
           />
         );
@@ -1301,6 +1318,7 @@ function BoardColumn({
   canEdit,
   onAdd,
   onEdit,
+  onComplete,
   useDnd,
 }: {
   status: TaskStatus;
@@ -1308,10 +1326,11 @@ function BoardColumn({
   canEdit: boolean;
   onAdd: () => void;
   onEdit: (t: TaskRow) => void;
+  onComplete: (t: TaskRow) => void;
   useDnd: boolean;
 }) {
   const cards = tasks.map((t) => (
-    <BoardCard key={t.id} task={t} onEdit={() => onEdit(t)} useDnd={useDnd && canEdit} />
+    <BoardCard key={t.id} task={t} onEdit={() => onEdit(t)} onComplete={canEdit && !t.vaultRequestStatus && !['done', 'cancelled'].includes(t.status) ? () => onComplete(t) : undefined} useDnd={useDnd && canEdit} />
   ));
   const header = (
     <div className="flex items-center justify-between mb-3 px-1">
@@ -1371,29 +1390,33 @@ function DroppableBoardColumn({
 function BoardCard({
   task,
   onEdit,
+  onComplete,
   isOverlay = false,
   useDnd,
 }: {
   task: TaskRow;
   onEdit: () => void;
+  onComplete?: () => void;
   isOverlay?: boolean;
   useDnd: boolean;
 }) {
   if (!useDnd) {
     return (
-      <StaticBoardCard task={task} onEdit={onEdit} isOverlay={isOverlay} draggable={false} />
+      <StaticBoardCard task={task} onEdit={onEdit} onComplete={onComplete} isOverlay={isOverlay} draggable={false} />
     );
   }
-  return <DraggableBoardCard task={task} onEdit={onEdit} isOverlay={isOverlay} />;
+  return <DraggableBoardCard task={task} onEdit={onEdit} onComplete={onComplete} isOverlay={isOverlay} />;
 }
 
 function DraggableBoardCard({
   task,
   onEdit,
+  onComplete,
   isOverlay = false,
 }: {
   task: TaskRow;
   onEdit: () => void;
+  onComplete?: () => void;
   isOverlay?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id });
@@ -1404,6 +1427,7 @@ function DraggableBoardCard({
     <StaticBoardCard
       task={task}
       onEdit={onEdit}
+      onComplete={onComplete}
       isOverlay={isOverlay}
       draggable
       isDragging={isDragging}
@@ -1417,6 +1441,7 @@ function DraggableBoardCard({
 type CardBaseProps = {
   task: TaskRow;
   onEdit: () => void;
+  onComplete?: () => void;
   isOverlay?: boolean;
   draggable?: boolean;
   isDragging?: boolean;
@@ -1428,6 +1453,7 @@ type CardBaseProps = {
 function StaticBoardCard({
   task,
   onEdit,
+  onComplete,
   isOverlay = false,
   draggable = false,
   isDragging = false,
@@ -1475,6 +1501,20 @@ function StaticBoardCard({
           estimatedHours={task.estimatedHours}
           size="xs"
         />
+        {onComplete && !isOverlay && (
+          <button
+            type="button"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onComplete();
+            }}
+            className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-fluent-accent-green hover:bg-green-50"
+            aria-label={`Ολοκλήρωση και χρεώσιμες ώρες για ${task.title}`}
+          >
+            <CheckmarkCircle20Regular className="h-4 w-4" /> Ολοκλήρωση & ώρες
+          </button>
+        )}
       </div>
     </motion.div>
   );

@@ -257,6 +257,9 @@ model User {
   vaultAuditEvents         VaultAuditLog[]
   vaultSecretShares        VaultSecretShare[]       @relation("VaultSecretShareUser")
   vaultSecretSharesGranted VaultSecretShare[]       @relation("VaultSecretShareGranter")
+  vaultRequestsCreated     VaultRequest[]           @relation("VaultRequestRequester")
+  vaultRequestsProvided    VaultRequest[]           @relation("VaultRequestProvider")
+  vaultRequestMessages     VaultRequestMessage[]
   uploadedContracts        ProjectContract[]        @relation("ContractUploader")
   contractChecks           TaskContractCheck[]      @relation("ContractChecker")
 
@@ -525,6 +528,7 @@ model Project {
   mergeProposals   TaskMergeProposal[]
   vaultSecrets     VaultSecret[]
   vaultAuditLogs   VaultAuditLog[]
+  vaultRequests    VaultRequest[]
   contract         ProjectContract?
 
   @@index([workspaceId])
@@ -664,6 +668,7 @@ model Task {
   mergedTasks             Task[]              @relation("TaskMerges")
   mergeProposalsAsPrimary TaskMergeProposal[]
   contractChecks          TaskContractCheck[]
+  vaultRequest            VaultRequest?
 
   @@index([mergedIntoId])
   @@index([projectId, visibility])
@@ -1094,6 +1099,7 @@ model VaultSecret {
   shares     VaultSecretShare[]
   challenges VaultOtpChallenge[]
   auditLogs  VaultAuditLog[]
+  request    VaultRequest?
 
   @@unique([projectId, createdById, label, environment])
   @@index([projectId])
@@ -1153,6 +1159,59 @@ model VaultAuditLog {
   @@index([projectId, createdAt])
   @@index([secretId])
   @@index([actorId])
+}
+
+enum VaultRequestStatus {
+  pending
+  awaiting_requester_confirmation
+  changes_requested
+  confirmed
+}
+
+/// A two-party handoff: the provider submits an encrypted secret and the
+/// requester verifies it before the linked task can reach done.
+model VaultRequest {
+  id                   String             @id @default(cuid())
+  projectId            String
+  taskId               String             @unique
+  requesterId          String
+  providerId           String
+  secretId             String?            @unique
+  label                String
+  category             VaultCategory
+  environment          VaultEnvironment   @default(other)
+  description          String             @db.Text
+  status               VaultRequestStatus @default(pending)
+  providerConfirmedAt  DateTime?
+  requesterConfirmedAt DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  project   Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task                  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requester User                  @relation("VaultRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  provider  User                  @relation("VaultRequestProvider", fields: [providerId], references: [id], onDelete: Cascade)
+  secret    VaultSecret?          @relation(fields: [secretId], references: [id], onDelete: SetNull)
+  messages  VaultRequestMessage[]
+
+  @@index([projectId, status, createdAt])
+  @@index([requesterId, status])
+  @@index([providerId, status])
+}
+
+/// Human-readable discussion only. Secret values are never stored here.
+model VaultRequestMessage {
+  id        String   @id @default(cuid())
+  requestId String
+  authorId  String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  request VaultRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@index([authorId])
 }
 
 // App-wide key/value settings (admin-managed, stored encrypted-at-rest by hosting platform)

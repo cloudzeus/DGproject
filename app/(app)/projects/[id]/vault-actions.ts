@@ -250,6 +250,10 @@ export async function updateVaultSecret(
 
 export async function deleteVaultSecret(projectId: string, secretId: string): Promise<ActionResult> {
   const { user, secret } = await requireOwnedSecret(projectId, secretId);
+  const linkedRequest = await prisma.vaultRequest.findUnique({ where: { secretId }, select: { id: true } });
+  if (linkedRequest) {
+    return { ok: false, error: 'Το μυστικό συνδέεται με αίτημα και διατηρείται για το ιστορικό διμερούς επιβεβαίωσης.' };
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.vaultAuditLog.create({

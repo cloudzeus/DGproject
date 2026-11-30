@@ -11,6 +11,7 @@ import type { ProjectEmail } from './project-emails-tab';
 import type { HistoryEntry } from './project-history-tab';
 import type { VaultEligibleUser } from './project-vault-tab';
 import type { VaultAuditEntry, VaultSecretMetadata } from '@/lib/vault-types';
+import type { VaultRequestView } from '@/lib/vault-request-types';
 import type { EmailTrackingInfo } from '@/components/email/email-tracking-badge';
 import { refreshProjectEmailTracking } from '@/lib/email-tracking';
 
@@ -60,6 +61,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             creator: { select: { id: true, name: true, email: true, image: true } },
             requesters: { include: { user: { select: { id: true, name: true, email: true, image: true } } } },
             watchers: { include: { user: { select: { id: true, name: true, email: true, image: true } } } },
+            vaultRequest: { select: { status: true } },
             assignees: { include: { user: true } },
             activities: {
               where: { action: 'completed' },
@@ -352,7 +354,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       { shares: { some: { userId: sessionUserId } } },
     ],
   };
-  const [vaultSecretsRaw, vaultAuditRaw] = await Promise.all([
+  const [vaultSecretsRaw, vaultAuditRaw, vaultRequestsRaw] = await Promise.all([
     prisma.vaultSecret.findMany({
       where: { projectId: id, ...vaultSecretVisibility },
       orderBy: [{ environment: 'asc' }, { label: 'asc' }],
@@ -388,6 +390,44 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         actor: { select: { name: true, email: true } },
       },
     }),
+    prisma.vaultRequest.findMany({
+      where: {
+        projectId: id,
+        OR: [{ requesterId: sessionUserId }, { providerId: sessionUserId }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        label: true,
+        category: true,
+        environment: true,
+        description: true,
+        status: true,
+        requesterId: true,
+        providerId: true,
+        taskId: true,
+        secretId: true,
+        providerConfirmedAt: true,
+        requesterConfirmedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        requester: { select: { name: true, email: true } },
+        provider: { select: { name: true, email: true } },
+        task: { select: { title: true, status: true } },
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          take: 50,
+          select: {
+            id: true,
+            authorId: true,
+            body: true,
+            createdAt: true,
+            author: { select: { name: true, email: true } },
+          },
+        },
+      },
+    }),
   ]);
   const vaultSecrets: VaultSecretMetadata[] = vaultSecretsRaw.map((secret) => ({
     id: secret.id,
@@ -408,6 +448,33 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     secretLabel: entry.secret?.label ?? null,
     actorName: entry.actor?.name ?? entry.actor?.email ?? 'Διαγραμμένος χρήστης',
     createdAt: entry.createdAt,
+  }));
+  const vaultRequests: VaultRequestView[] = vaultRequestsRaw.map((request) => ({
+    id: request.id,
+    label: request.label,
+    category: request.category,
+    environment: request.environment,
+    description: request.description,
+    status: request.status,
+    requesterId: request.requesterId,
+    requesterName: request.requester.name ?? request.requester.email,
+    providerId: request.providerId,
+    providerName: request.provider.name ?? request.provider.email,
+    taskId: request.taskId,
+    taskTitle: request.task.title,
+    taskStatus: request.task.status,
+    secretId: request.secretId,
+    providerConfirmedAt: request.providerConfirmedAt,
+    requesterConfirmedAt: request.requesterConfirmedAt,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+    messages: request.messages.map((entry) => ({
+      id: entry.id,
+      authorId: entry.authorId,
+      authorName: entry.author.name ?? entry.author.email,
+      body: entry.body,
+      createdAt: entry.createdAt,
+    })),
   }));
   const vaultEligibleUsersMap = new Map<string, VaultEligibleUser>();
   if (!project.owner.isAIAgent && project.owner.id !== sessionUserId) {
@@ -505,6 +572,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           dueDate: null,
           estimatedHours: null,
           billableHours: null,
+          vaultRequestStatus: t.vaultRequest?.status ?? null,
           createdAt: null,
           completedAt: null,
           addToCalendar: false,
@@ -535,6 +603,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       dueDate: t.dueDate,
       estimatedHours: t.estimatedHours,
       billableHours: isCustomer ? null : t.billableHours,
+      vaultRequestStatus: t.vaultRequest?.status ?? null,
       createdAt: isCustomer ? null : t.createdAt,
       completedAt: t.completedAt,
       addToCalendar: t.addToCalendar,
@@ -1028,6 +1097,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         historyEntries={historyEntries}
         vaultSecrets={vaultSecrets}
         vaultAuditEntries={vaultAuditEntries}
+        vaultRequests={vaultRequests}
         currentUserEmail={session?.user?.email ?? ''}
         vaultEligibleUsers={vaultEligibleUsers}
       />
