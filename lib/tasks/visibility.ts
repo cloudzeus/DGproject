@@ -20,8 +20,9 @@ function isStaff(userType: string | undefined): boolean {
 /** Prisma `where` fragment για τις εργασίες που επιτρέπεται να δει ο χρήστης. */
 export function taskVisibilityFilter(
   userType: string | undefined,
-): { visibility?: TaskVisibility } {
-  return isStaff(userType) ? {} : { visibility: 'shared' }
+): { visibility?: TaskVisibility; vaultRequest?: null } {
+  // Vault requests have their own requester/provider visibility, including legacy shared tasks.
+  return isStaff(userType) ? {} : { visibility: 'shared', vaultRequest: null }
 }
 
 /**

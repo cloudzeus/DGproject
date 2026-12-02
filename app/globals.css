@@ -5,6 +5,9 @@
 :root {
   --font-segoe: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --fs-12: clamp(.75rem, .83696rem - .10870vw, .8125rem);
+  --fs-14: clamp(.875rem, .96196rem - .10870vw, .9375rem);
+  --fs-24: clamp(1.17rem, 1.04087rem + .57391vw, 1.5rem);
 
   /* Fluent surface layers */
   --surface-canvas: #F3F3F3;

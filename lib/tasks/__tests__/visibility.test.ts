@@ -8,12 +8,12 @@ test('η ομάδα βλέπει όλες τις εργασίες', () => {
 })
 
 test('ο πελάτης βλέπει μόνο τις shared', () => {
-  assert.deepEqual(taskVisibilityFilter('customer'), { visibility: 'shared' })
+  assert.deepEqual(taskVisibilityFilter('customer'), { visibility: 'shared', vaultRequest: null })
 })
 
 test('άγνωστος τύπος αντιμετωπίζεται ως πελάτης (fail-closed)', () => {
-  assert.deepEqual(taskVisibilityFilter(undefined), { visibility: 'shared' })
-  assert.deepEqual(taskVisibilityFilter('nonsense'), { visibility: 'shared' })
+  assert.deepEqual(taskVisibilityFilter(undefined), { visibility: 'shared', vaultRequest: null })
+  assert.deepEqual(taskVisibilityFilter('nonsense'), { visibility: 'shared', vaultRequest: null })
 })
 
 test('όλη η ομάδα υλοποίησης μπορεί να αλλάξει ορατότητα', () => {

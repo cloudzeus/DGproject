@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canManageVaultSecret, canRevealVaultValue, requiresVaultOtp, type VaultActor } from './vault-policy';
+import { canAccessProjectVault, canManageVaultSecret, canRevealVaultValue, requiresVaultOtp, type VaultActor } from './vault-policy';
 
 const owner: VaultActor = { id: 'owner', role: 'member', userType: 'employee' };
 const admin: VaultActor = { id: 'admin', role: 'admin', userType: 'employee' };
@@ -47,4 +47,36 @@ test('only secrets owned by someone else require OTP', () => {
   for (const actor of [admin, manager, member, customer, supplier]) {
     assert.equal(requiresVaultOtp(actor, 'owner'), true);
   }
+});
+
+test('the project customer can use the vault without a project membership', () => {
+  const project = { primaryCompanyId: 'client', ownerId: owner.id, members: [] };
+  assert.equal(canAccessProjectVault({ ...customer, companyId: 'client' }, project), true);
+});
+
+test('customer access follows the primary company even for a customer owner, member, or admin', () => {
+  const project = {
+    primaryCompanyId: 'client',
+    ownerId: customer.id,
+    members: [{ userId: customer.id }],
+  };
+  assert.equal(canAccessProjectVault({ ...customer, companyId: 'other' }, project), false);
+  assert.equal(canAccessProjectVault({ ...customer, companyId: null }, project), false);
+  assert.equal(canAccessProjectVault({ ...customer, role: 'admin', companyId: 'other' }, project), false);
+  assert.equal(canAccessProjectVault(
+    { ...customer, companyId: null },
+    { ...project, primaryCompanyId: null },
+  ), false);
+});
+
+test('staff vault access still follows project ownership, membership, or privileged role', () => {
+  const project = {
+    primaryCompanyId: 'client',
+    ownerId: owner.id,
+    members: [{ userId: supplier.id }],
+  };
+  for (const actor of [owner, supplier, admin, manager]) {
+    assert.equal(canAccessProjectVault({ ...actor, companyId: null }, project), true);
+  }
+  assert.equal(canAccessProjectVault({ ...member, companyId: 'client' }, project), false);
 });

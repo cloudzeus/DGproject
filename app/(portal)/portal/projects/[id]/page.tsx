@@ -6,6 +6,8 @@ import { commentVisibilityFilter } from '@/lib/comments/visibility';
 import { taskVisibilityFilter } from '@/lib/tasks/visibility';
 import { listSharedMeetings } from '@/lib/portal/meetings';
 import { listSharedFiles } from '@/lib/portal/files';
+import { listVisibleVault, listVaultShareRecipients, listProjectVaultRequests } from '@/lib/vault-data';
+import { ProjectVaultTab } from '@/app/(app)/projects/[id]/project-vault-tab';
 import { PortalProjectTabs } from './portal-project-tabs';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +20,14 @@ const PROJECT_STATUS_LABEL: Record<string, string> = {
   archived: 'Αρχειοθετημένο',
 };
 
-export default async function PortalProject({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function PortalProject({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string; request?: string }>;
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const session = await auth();
-  const scope = await getPortalScope(session!.user.id);
+  if (!session?.user?.id) return null;
+  const scope = await getPortalScope(session.user.id);
   if (!scope) return null;
 
   // Το scope είναι ο μόνος έλεγχος πρόσβασης. Έργο εκτός scope → 404, χωρίς να
@@ -29,7 +35,7 @@ export default async function PortalProject({ params }: { params: Promise<{ id: 
   if (!scope.projectIds.includes(id)) notFound();
 
   const project = await prisma.project.findUnique({
-    where: { id },
+    where: { id, primaryCompanyId: scope.companyId },
     select: {
       id: true,
       name: true,
@@ -110,18 +116,37 @@ export default async function PortalProject({ params }: { params: Promise<{ id: 
   // ορατότητας (`momVisibility`) που ζει στο lib/portal/meetings.ts. Ένα
   // `include` εδώ θα σήμαινε δεύτερο αντίγραφο του φίλτρου μέσα σε αυτή τη
   // σελίδα — ακριβώς αυτό που το scope module υπάρχει για να αποτρέψει.
-  const [meetings, files] = await Promise.all([
+  const [meetings, files, vault, shareRecipients, vaultRequests] = await Promise.all([
     listSharedMeetings(scope, { projectId: id }),
     // Τα αρχεία περνούν από το κοινό `listSharedFiles` αντί για nested include:
     // εκείνο ελέγχει ΚΑΙ την ορατότητα της εργασίας στην οποία κρέμεται το
     // αρχείο. Το nested include εδώ έλεγχε μόνο το ίδιο το αρχείο, οπότε ένα
     // `shared` αρχείο πάνω σε `internal` εργασία εμφανιζόταν στον πελάτη.
     listSharedFiles(scope, { projectId: id }),
+    listVisibleVault(id, session.user.id, true),
+    listVaultShareRecipients(id, session.user.id, { primaryCompanyId: scope.companyId, customerView: true }),
+    listProjectVaultRequests(id, session.user.id),
   ]);
 
   return (
     <PortalProjectTabs
+      key={`${project.id}:${query.tab === 'vault' ? 'vault' : 'overview'}:${typeof query.request === 'string' ? query.request : ''}`}
       meetings={meetings}
+      initialTab={query.tab === 'vault' ? 'vault' : 'overview'}
+      vault={
+        <ProjectVaultTab
+          key={project.id}
+          projectId={project.id}
+          secrets={vault.vaultSecrets}
+          auditEntries={vault.vaultAuditEntries}
+          requests={vaultRequests}
+          initialRequestId={typeof query.request === 'string' ? query.request : null}
+          portalView
+          currentUserId={session.user.id}
+          currentUserEmail={session.user.email}
+          eligibleUsers={shareRecipients}
+        />
+      }
       projectId={project.id}
       projectName={project.name}
       projectCode={project.projectCode}

@@ -82,7 +82,7 @@ type ProjectDetailProps = {
   vaultAuditEntries: VaultAuditEntry[];
   vaultRequests: VaultRequestView[];
   currentUserEmail: string;
-  vaultEligibleUsers: VaultEligibleUser[];
+  vaultShareRecipients: VaultEligibleUser[];
 };
 
 type Tab = 'board' | 'list' | 'timeline' | 'files' | 'questions' | 'meetings' | 'costing' | 'proposal' | 'contract' | 'reports' | 'emails' | 'history' | 'vault';
@@ -152,7 +152,7 @@ export function ProjectDetail({
   vaultAuditEntries,
   vaultRequests,
   currentUserEmail,
-  vaultEligibleUsers,
+  vaultShareRecipients,
 }: ProjectDetailProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -499,7 +499,7 @@ export function ProjectDetail({
             requests={vaultRequests}
             currentUserId={currentUserId}
             currentUserEmail={currentUserEmail}
-            eligibleUsers={vaultEligibleUsers}
+            eligibleUsers={vaultShareRecipients}
             initialRequestId={searchParams.get('request')}
           />
         )}

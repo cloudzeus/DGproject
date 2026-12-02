@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
   Add20Regular,
@@ -47,6 +47,7 @@ type Props = {
   secrets: VaultSecretMetadata[];
   auditEntries: VaultAuditEntry[];
   requests: VaultRequestView[];
+  portalView?: boolean;
   currentUserId: string;
   currentUserEmail: string;
   eligibleUsers: VaultEligibleUser[];
@@ -61,9 +62,9 @@ const CATEGORY_LABELS: Record<VaultCategory, string> = {
 };
 
 const ENVIRONMENT_LABELS: Record<VaultEnvironment, string> = {
-  development: 'Development',
-  staging: 'Staging',
-  production: 'Production',
+  development: 'Ανάπτυξη',
+  staging: 'Δοκιμές',
+  production: 'Παραγωγή',
   other: 'Άλλο',
 };
 
@@ -79,219 +80,194 @@ const AUDIT_LABELS: Record<VaultAuditEntry['action'], string> = {
 };
 
 const inputClass =
-  'w-full min-h-10 rounded-md border border-fluent-neutral-20 bg-white px-3 py-2 text-sm text-fluent-neutral-90 outline-none transition-colors focus:border-fluent-blue-500 focus:ring-2 focus:ring-fluent-blue-100';
+  'w-full min-h-11 rounded-md border border-fluent-neutral-20 bg-white px-3 py-2 text-[length:var(--fs-14)] max-md:text-base text-fluent-neutral-90 outline-none transition-colors focus:border-fluent-blue-500 focus:ring-2 focus:ring-fluent-blue-100';
 
 export function ProjectVaultTab({
   projectId,
   secrets,
   auditEntries,
   requests,
+  portalView,
   currentUserId,
   currentUserEmail,
   eligibleUsers,
   initialRequestId,
 }: Props) {
-  const [section, setSection] = useState<'secrets' | 'requests'>(initialRequestId ? 'requests' : 'secrets');
+  const [section, setSection] = useState<'secrets' | 'requests' | 'activity'>(initialRequestId ? 'requests' : 'secrets');
+  const [search, setSearch] = useState('');
+  const [access, setAccess] = useState('all');
   const [editor, setEditor] = useState<{ secret?: VaultSecretMetadata } | null>(null);
   const [revealing, setRevealing] = useState<VaultSecretMetadata | null>(null);
+  const closeReveal = useCallback(() => setRevealing(null), []);
   const [sharing, setSharing] = useState<VaultSecretMetadata | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  function handleDelete(secret: VaultSecretMetadata) {
+  const query = search.trim().toLocaleLowerCase('el');
+  const visibleSecrets = secrets.filter((secret) =>
+    (access === 'all' || (access === 'own') === secret.ownedByMe)
+    && [secret.label, CATEGORY_LABELS[secret.category], ENVIRONMENT_LABELS[secret.environment]]
+      .some((value) => value.toLocaleLowerCase('el').includes(query)),
+  );
+  const ownedCount = secrets.filter((secret) => secret.ownedByMe).length;
+  const sharedCount = secrets.length - ownedCount;
+
+  async function handleDelete(secret: VaultSecretMetadata) {
+    if (pending) return;
     if (!window.confirm(`Οριστική διαγραφή του «${secret.label}»;`)) return;
     setMessage(null);
-    startTransition(async () => {
-      try {
-        const result = await deleteVaultSecret(projectId, secret.id);
-        setMessage(result.ok ? 'Το μυστικό διαγράφηκε.' : result.error ?? 'Η διαγραφή απέτυχε.');
-      } catch (error) {
-        setMessage(error instanceof Error ? error.message : 'Η διαγραφή απέτυχε.');
-      }
-    });
+    setPending(true);
+    try {
+      const result = await deleteVaultSecret(projectId, secret.id);
+      setMessage(result.ok ? 'Το μυστικό διαγράφηκε.' : result.error ?? 'Η διαγραφή απέτυχε.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Η διαγραφή απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-fluent-blue-50 text-fluent-blue-600">
-            <LockClosed20Regular className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-fluent-neutral-90">Προσωπικό Vault έργου</h2>
-              <Badge variant="blue">AES‑256‑GCM</Badge>
-            </div>
-            <p className="mt-0.5 text-xs text-fluent-neutral-60">
-              Τα δικά σου κρυπτογραφημένα μυστικά και όσα έχουν κοινοποιηθεί σε εσένα.
-            </p>
-          </div>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-[length:var(--fs-24)] font-semibold text-fluent-neutral-90">Vault έργου</h2>
+          <p className="mt-1 text-[length:var(--fs-14)] text-fluent-neutral-70">Κωδικοί, API keys και στοιχεία σύνδεσης για το έργο.</p>
         </div>
-        <Button
-          variant="primary"
-          icon={<Add20Regular className="h-4 w-4" />}
-          onClick={() => setEditor({})}
-        >
-          Νέο μυστικό
+        <Button className="min-h-11 bg-teal-800 hover:bg-teal-900" variant="primary" icon={<Add20Regular />} onClick={() => setEditor({})}>
+          Προσθήκη στοιχείου
         </Button>
       </header>
 
-      <div className="flex items-start gap-3 rounded-lg border border-fluent-blue-100 bg-fluent-blue-50 px-4 py-3 text-sm text-fluent-neutral-80">
-        <Shield20Regular className="mt-0.5 h-5 w-5 shrink-0 text-fluent-blue-600" />
-        <p>
-          Κάθε νέο μυστικό είναι ιδιωτικό. Εσύ επιλέγεις σε ποιους συμμετέχοντες θα κοινοποιηθεί.
-          Τα δικά σου μυστικά ανοίγουν απευθείας· για τα κοινοποιημένα απαιτείται νέο OTP. Κάθε τιμή κρύβεται ξανά μετά από 60 δευτερόλεπτα.
-        </p>
-      </div>
-
-      <div className="flex gap-1 rounded-lg bg-fluent-neutral-4 p-1" role="tablist" aria-label="Περιεχόμενο Vault">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'secrets'}
-          onClick={() => setSection('secrets')}
-          className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm font-semibold ${section === 'secrets' ? 'bg-white text-fluent-blue-700 shadow-fluent-2' : 'text-fluent-neutral-60'}`}
-        >
-          <Key20Regular /> Μυστικά <span className="text-xs">({secrets.length})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'requests'}
-          onClick={() => setSection('requests')}
-          className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm font-semibold ${section === 'requests' ? 'bg-white text-fluent-blue-700 shadow-fluent-2' : 'text-fluent-neutral-60'}`}
-        >
-          <ArrowSync20Regular /> Αιτήματα <span className="text-xs">({requests.length})</span>
-        </button>
+      <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-[length:var(--fs-14)] text-teal-950">
+        <Shield20Regular className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <p><strong>Ιδιωτικό μέχρι να το κοινοποιήσεις.</strong> Τα στοιχεία που σου κοινοποιούν ανοίγουν με κωδικό μίας χρήσης.</p>
       </div>
 
       {message && (
-        <div role="status" className="rounded-md border border-black/5 bg-white px-4 py-3 text-sm text-fluent-neutral-80">
+        <p role="status" className="rounded-lg border border-fluent-neutral-20 bg-white px-4 py-3 text-[length:var(--fs-14)] text-fluent-neutral-90">
           {message}
-        </div>
-      )}
-
-      {section === 'requests' ? (
-        <ProjectVaultRequests
-          projectId={projectId}
-          requests={requests}
-          eligibleUsers={eligibleUsers}
-          currentUserId={currentUserId}
-          initialRequestId={initialRequestId}
-          onRevealSecret={(secretId) => {
-            const secret = secrets.find((item) => item.id === secretId);
-            if (secret) setRevealing(secret);
-            else setMessage('Το μυστικό θα εμφανιστεί μετά την ανανέωση της σελίδας.');
-          }}
-        />
-      ) : (
-        <>
-      {secrets.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-fluent-neutral-20 bg-white px-6 py-14 text-center">
-          <Key20Regular className="mx-auto mb-3 h-10 w-10 text-fluent-neutral-40" />
-          <h3 className="text-sm font-semibold text-fluent-neutral-90">Δεν υπάρχουν ορατά μυστικά</h3>
-          <p className="mx-auto mt-1 max-w-md text-xs text-fluent-neutral-60">
-            Δημιούργησε το πρώτο προσωπικό μυστικό. Θα είναι ορατό μόνο σε εσένα μέχρι να επιλέξεις κοινοποίηση.
-          </p>
-          <Button className="mt-4" variant="primary" onClick={() => setEditor({})} icon={<Add20Regular />}>
-            Προσθήκη μυστικού
-          </Button>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-black/5 bg-white shadow-fluent-2">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm">
-              <thead className="border-b border-black/5 bg-fluent-neutral-4 text-left text-[10px] font-semibold uppercase tracking-wider text-fluent-neutral-60">
-                <tr>
-                  <th className="px-4 py-3">Μυστικό</th>
-                  <th className="px-4 py-3">Τύπος</th>
-                  <th className="px-4 py-3">Περιβάλλον</th>
-                  <th className="px-4 py-3">Τελευταία αλλαγή</th>
-                  <th className="px-4 py-3 text-right">Ενέργειες</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/5">
-                {secrets.map((secret) => (
-                  <tr key={secret.id} className="transition-colors hover:bg-fluent-neutral-4">
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2 font-medium text-fluent-neutral-90">
-                        <Key20Regular className="h-4 w-4 shrink-0 text-fluent-neutral-50" />
-                        {secret.label}
-                        <Badge variant={secret.ownedByMe ? 'blue' : 'neutral'}>
-                          {secret.ownedByMe ? 'Δικό σου' : 'Κοινοποιημένο'}
-                        </Badge>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-fluent-neutral-50">
-                        {secret.ownedByMe
-                          ? `Έκδοση ${secret.version} · ${secret.sharedUserIds.length} κοινοποιήσεις`
-                          : `Από ${secret.createdByName} · έκδοση ${secret.version}`}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-fluent-neutral-70">{CATEGORY_LABELS[secret.category]}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={secret.environment === 'production' ? 'orange' : 'neutral'}>
-                        {ENVIRONMENT_LABELS[secret.environment]}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-fluent-neutral-60">
-                      {secret.updatedAt.toLocaleString('el-GR', {
-                        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                      })}
-                      {secret.updatedByName && <div>από {secret.updatedByName}</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="primary" onClick={() => setRevealing(secret)} icon={<Eye20Regular />}>
-                          Reveal
-                        </Button>
-                        {secret.ownedByMe && (
-                          <>
-                            <Button size="sm" variant="secondary" onClick={() => setSharing(secret)} icon={<People20Regular />}>
-                              Κοινοποίηση
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setEditor({ secret })} aria-label={`Επεξεργασία ${secret.label}`}>
-                              <Edit20Regular />
-                            </Button>
-                            <Button size="sm" variant="ghost" disabled={pending} onClick={() => handleDelete(secret)} aria-label={`Διαγραφή ${secret.label}`}>
-                              <Delete20Regular />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <section className="rounded-xl border border-black/5 bg-white p-4">
-        <h3 className="text-sm font-semibold text-fluent-neutral-90">Πρόσφατο audit trail</h3>
-        <p className="mt-0.5 text-xs text-fluent-neutral-60">
-          Ενέργειες για τα ορατά σου μυστικά — ποτέ οι τιμές ή τα OTP.
         </p>
-        {auditEntries.length > 0 && (
-          <div className="mt-3 divide-y divide-black/5">
-            {auditEntries.map((entry) => (
-              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-                <div>
-                  <span className="font-medium text-fluent-neutral-80">{AUDIT_LABELS[entry.action]}</span>
-                  {entry.secretLabel && <span className="text-fluent-neutral-60"> · {entry.secretLabel}</span>}
-                  <div className="mt-0.5 text-fluent-neutral-50">{entry.actorName}</div>
-                </div>
-                <time className="text-fluent-neutral-50">
-                  {entry.createdAt.toLocaleString('el-GR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </div>
-            ))}
+      )}
+
+      <div className="min-w-0 overflow-hidden rounded-xl border border-fluent-neutral-20 bg-white">
+        <nav className="flex flex-wrap gap-x-3 border-b border-fluent-neutral-20 px-4" aria-label="Ενότητες Vault">
+          {([
+            ['secrets', 'Στοιχεία πρόσβασης'],
+            ['requests', 'Αιτήματα'],
+            ['activity', 'Ιστορικό'],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-current={section === id ? 'page' : undefined}
+              onClick={() => setSection(id)}
+              className={`min-h-11 border-b-2 px-1 text-[length:var(--fs-14)] outline-offset-2 ${section === id ? 'border-teal-800 font-semibold text-teal-900' : 'border-transparent text-fluent-neutral-70 hover:text-fluent-neutral-90'}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {section === 'requests' && (
+          <div className="p-4">
+            <ProjectVaultRequests projectId={projectId} requests={requests} eligibleUsers={eligibleUsers}
+              currentUserId={currentUserId} initialRequestId={initialRequestId} portalView={portalView}
+              onRevealSecret={(secretId) => {
+                const secret = secrets.find((item) => item.id === secretId);
+                if (secret) setRevealing(secret);
+                else setMessage('Το στοιχείο πρόσβασης δεν είναι πλέον διαθέσιμο.');
+              }}
+            />
           </div>
         )}
-      </section>
-        </>
-      )}
+
+        {section === 'activity' && (
+          <section className="p-4">
+            <h3 className="font-semibold text-fluent-neutral-90">Πρόσφατη δραστηριότητα</h3>
+            {auditEntries.length === 0 && <p className="mt-2 text-[length:var(--fs-14)] text-fluent-neutral-70">Δεν υπάρχει καταγεγραμμένη δραστηριότητα.</p>}
+            <ul className="divide-y divide-fluent-neutral-10">
+              {auditEntries.map((entry) => (
+                <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[length:var(--fs-14)]">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="font-medium text-fluent-neutral-90">{AUDIT_LABELS[entry.action]}</span>
+                    {entry.secretLabel && <span className="text-fluent-neutral-70"> · {entry.secretLabel}</span>}
+                    <p className="text-[length:var(--fs-12)] text-fluent-neutral-70">{entry.actorName}</p>
+                  </div>
+                  <time dateTime={entry.createdAt.toISOString()} className="text-[length:var(--fs-12)] text-fluent-neutral-70">
+                    {entry.createdAt.toLocaleString('el-GR', { timeZone: 'Europe/Athens', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {section === 'secrets' && (secrets.length === 0 ? (
+          <div className="p-8 text-center">
+            <Key20Regular className="mx-auto mb-2 size-7 text-teal-800" aria-hidden="true" />
+            <h3 className="font-semibold text-fluent-neutral-90">Δεν έχεις ακόμη στοιχεία πρόσβασης</h3>
+            <p className="mt-1 text-[length:var(--fs-14)] text-fluent-neutral-70">Πρόσθεσε ένα στοιχείο ή ζήτησέ το από κάποιον συμμετέχοντα.</p>
+            <Button className="mt-3 min-h-11" onClick={() => setSection('requests')}>Άνοιγμα αιτημάτων</Button>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 p-4">
+              <input type="search" aria-label="Αναζήτηση στοιχείου" placeholder="Αναζήτηση στοιχείου"
+                className={`${inputClass} sm:max-w-80`} value={search} onChange={(event) => setSearch(event.target.value)} />
+              <select aria-label="Φίλτρο πρόσβασης" className={`${inputClass} sm:w-auto`}
+                value={access} onChange={(event) => setAccess(event.target.value)}>
+                <option value="all">Όλα τα στοιχεία</option>
+                <option value="own">Δικά μου</option>
+                <option value="shared">Κοινοποιημένα σε εμένα</option>
+              </select>
+            </div>
+
+            <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,0.65fr)_minmax(0,0.95fr)_minmax(0,1.55fr)] gap-4 border-y border-fluent-neutral-20 bg-fluent-neutral-4 px-4 py-2 text-[length:var(--fs-14)] font-medium text-fluent-neutral-70 lg:grid">
+              <span>Στοιχείο</span><span>Περιβάλλον</span><span>Πρόσβαση</span><span>Ενέργειες</span>
+            </div>
+
+            <ul className="divide-y divide-fluent-neutral-10">
+              {visibleSecrets.map((secret) => (
+                <li key={secret.id} className="grid grid-cols-2 items-center gap-x-4 gap-y-3 px-4 py-3 text-[length:var(--fs-14)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.65fr)_minmax(0,0.95fr)_minmax(0,1.55fr)]">
+                  <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-fluent-neutral-4 text-teal-800"><Key20Regular aria-hidden="true" /></span>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <h3 className="font-semibold text-fluent-neutral-90">{secret.label}</h3>
+                      <p className="text-[length:var(--fs-12)] text-fluent-neutral-70">{CATEGORY_LABELS[secret.category]}</p>
+                    </div>
+                  </div>
+                  <div><Badge variant={secret.environment === 'production' ? 'orange' : 'neutral'}>{ENVIRONMENT_LABELS[secret.environment]}</Badge></div>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <p className="font-medium text-fluent-neutral-90">{secret.ownedByMe ? 'Δικό μου' : 'Μου κοινοποιήθηκε'}</p>
+                    <p className="text-[length:var(--fs-12)] text-fluent-neutral-70">{secret.ownedByMe
+                      ? (secret.sharedUserIds.length ? `Άτομα με πρόσβαση: ${secret.sharedUserIds.length}` : 'Ορατό μόνο σε εμένα')
+                      : `Από ${secret.createdByName}`}</p>
+                  </div>
+                  <div className="col-span-2 flex flex-wrap items-center gap-1 lg:col-span-1">
+                    <Button className="min-h-11" size="sm" onClick={() => setRevealing(secret)} icon={<Eye20Regular />}>
+                      {secret.ownedByMe ? 'Προβολή' : 'Προβολή με OTP'}
+                    </Button>
+                    {secret.ownedByMe && (
+                      <>
+                        <Button className="min-h-11 text-teal-900" size="sm" variant="ghost" onClick={() => setSharing(secret)}>Κοινοποίηση</Button>
+                        <Button className="min-h-11 min-w-11 px-2" size="sm" variant="ghost" onClick={() => setEditor({ secret })} aria-label={`Επεξεργασία ${secret.label}`} title="Επεξεργασία"><Edit20Regular /></Button>
+                        <Button className="min-h-11 min-w-11 px-2" size="sm" variant="ghost" disabled={pending} onClick={() => handleDelete(secret)} aria-label={`Διαγραφή ${secret.label}`} title="Διαγραφή"><Delete20Regular /></Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {visibleSecrets.length === 0 && <p className="px-4 pb-4 text-[length:var(--fs-14)] text-fluent-neutral-70">Δεν βρέθηκε στοιχείο για αυτά τα φίλτρα.</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-fluent-neutral-20 px-4 py-3 text-[length:var(--fs-12)] text-fluent-neutral-70">
+              <span role="status">{visibleSecrets.length} από {secrets.length} στοιχεία</span>
+              <figure className="flex flex-wrap items-center gap-2" aria-label="Κατανομή πρόσβασης">
+                <div className="flex h-2 w-14 overflow-hidden rounded-full bg-fluent-neutral-30" aria-hidden="true">
+                  <span className="bg-teal-800" style={{ width: `${100 * ownedCount / secrets.length}%` }} />
+                </div>
+                <figcaption>{ownedCount} δικά μου · {sharedCount} κοινοποιημένα σε εμένα</figcaption>
+              </figure>
+            </div>
+          </>
+        ))}
+      </div>
 
       <AnimatePresence>
         {editor && (
@@ -299,7 +275,10 @@ export function ProjectVaultTab({
             projectId={projectId}
             secret={editor.secret}
             onClose={() => setEditor(null)}
-            onSaved={() => setEditor(null)}
+            onSaved={() => {
+              setEditor(null);
+              setMessage(editor.secret ? 'Το μυστικό ενημερώθηκε.' : 'Το μυστικό προστέθηκε στο Vault.');
+            }}
           />
         )}
         {revealing && (
@@ -307,7 +286,7 @@ export function ProjectVaultTab({
             projectId={projectId}
             secret={revealing}
             email={currentUserEmail}
-            onClose={() => setRevealing(null)}
+            onClose={closeReveal}
           />
         )}
         {sharing && (
@@ -341,23 +320,25 @@ function SecretEditorModal({
   const [environment, setEnvironment] = useState<VaultEnvironment>(secret?.environment ?? 'production');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setError(null);
     const input: VaultSecretInput = { label, category, environment, value };
-    startTransition(async () => {
-      try {
-        const result = secret
-          ? await updateVaultSecret(projectId, secret.id, input)
-          : await createVaultSecret(projectId, input);
-        if (result.ok) onSaved();
-        else setError(result.error ?? 'Η αποθήκευση απέτυχε.');
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Η αποθήκευση απέτυχε.');
-      }
-    });
+    setPending(true);
+    try {
+      const result = secret
+        ? await updateVaultSecret(projectId, secret.id, input)
+        : await createVaultSecret(projectId, input);
+      if (result.ok) onSaved();
+      else setError(result.error ?? 'Η αποθήκευση απέτυχε.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Η αποθήκευση απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -367,25 +348,25 @@ function SecretEditorModal({
       onClose={onClose}
     >
       <form onSubmit={submit} className="space-y-4">
-        <label className="block text-sm font-medium text-fluent-neutral-80">
+        <label className="block text-[length:var(--fs-14)] font-medium text-fluent-neutral-80">
           Τίτλος
           <input autoFocus required maxLength={120} className={`${inputClass} mt-1.5`} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="π.χ. OpenAI production key" />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-fluent-neutral-80">
+          <label className="block text-[length:var(--fs-14)] font-medium text-fluent-neutral-80">
             Τύπος
             <select className={`${inputClass} mt-1.5`} value={category} onChange={(e) => setCategory(e.target.value as VaultCategory)}>
               {Object.entries(CATEGORY_LABELS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
             </select>
           </label>
-          <label className="block text-sm font-medium text-fluent-neutral-80">
+          <label className="block text-[length:var(--fs-14)] font-medium text-fluent-neutral-80">
             Περιβάλλον
             <select className={`${inputClass} mt-1.5`} value={environment} onChange={(e) => setEnvironment(e.target.value as VaultEnvironment)}>
               {Object.entries(ENVIRONMENT_LABELS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
             </select>
           </label>
         </div>
-        <label className="block text-sm font-medium text-fluent-neutral-80">
+        <label className="block text-[length:var(--fs-14)] font-medium text-fluent-neutral-80">
           {secret ? 'Νέα τιμή (προαιρετικό)' : 'Μυστική τιμή'}
           <textarea
             required={!secret}
@@ -393,13 +374,13 @@ function SecretEditorModal({
             maxLength={32768}
             autoComplete="off"
             spellCheck={false}
-            className={`${inputClass} mt-1.5 resize-y font-mono text-xs`}
+            className={`${inputClass} mt-1.5 resize-y font-mono text-[length:var(--fs-12)]`}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder={secret ? 'Άφησέ το κενό για να διατηρηθεί η τρέχουσα τιμή' : 'Επικόλλησε το κλειδί ή το connection string'}
           />
         </label>
-        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[length:var(--fs-14)] text-red-700">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
           <Button type="button" onClick={onClose}>Ακύρωση</Button>
           <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Κρυπτογράφηση…' : 'Αποθήκευση'}</Button>
@@ -430,7 +411,7 @@ function RevealModal({
   const [copied, setCopied] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(Date.now());
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const personalRevealStarted = useRef(false);
 
   useEffect(() => {
@@ -451,62 +432,66 @@ function RevealModal({
     return () => window.clearTimeout(timer);
   }, [value, onClose]);
 
-  function revealPersonal() {
+  async function revealPersonal() {
     setError(null);
     setStage('loading');
-    startTransition(async () => {
-      try {
-        const result = await revealPersonalVaultSecret(projectId, secret.id);
-        if (result.ok && result.value !== undefined) {
-          setValue(result.value);
-          setStage('revealed');
-        } else {
-          setError(result.error ?? 'Η αποκάλυψη απέτυχε.');
-        }
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Η αποκάλυψη απέτυχε.');
+    setPending(true);
+    try {
+      const result = await revealPersonalVaultSecret(projectId, secret.id);
+      if (result.ok && result.value !== undefined) {
+        setValue(result.value);
+        setStage('revealed');
+      } else {
+        setError(result.error ?? 'Η αποκάλυψη απέτυχε.');
       }
-    });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Η αποκάλυψη απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
-  function requestCode() {
+  async function requestCode() {
+    if (pending) return;
     setError(null);
-    startTransition(async () => {
-      try {
-        const result = await requestVaultOtp(projectId, secret.id);
-        if (!result.ok) {
-          setError(result.error ?? 'Η αποστολή απέτυχε.');
-          if (result.retryAfterSeconds) setResendAt(Date.now() + result.retryAfterSeconds * 1000);
-          return;
-        }
-        setChallengeId(result.challengeId ?? null);
-        setCode('');
-        setStage('code');
-        setResendAt(Date.now() + 60_000);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Η αποστολή απέτυχε.');
+    setPending(true);
+    try {
+      const result = await requestVaultOtp(projectId, secret.id);
+      if (!result.ok) {
+        setError(result.error ?? 'Η αποστολή απέτυχε.');
+        if (result.retryAfterSeconds) setResendAt(Date.now() + result.retryAfterSeconds * 1000);
+        return;
       }
-    });
+      setChallengeId(result.challengeId ?? null);
+      setCode('');
+      setStage('code');
+      setResendAt(Date.now() + 60_000);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Η αποστολή απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
-  function verify(event: React.FormEvent) {
+  async function verify(event: React.FormEvent) {
     event.preventDefault();
-    if (!challengeId) return;
+    if (!challengeId || pending) return;
     setError(null);
-    startTransition(async () => {
-      try {
-        const result = await revealVaultSecret(projectId, secret.id, challengeId, code);
-        if (result.ok && result.value !== undefined) {
-          setValue(result.value);
-          setCode('');
-          setStage('revealed');
-        } else {
-          setError(result.error ?? 'Η επαλήθευση απέτυχε.');
-        }
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Η επαλήθευση απέτυχε.');
+    setPending(true);
+    try {
+      const result = await revealVaultSecret(projectId, secret.id, challengeId, code);
+      if (result.ok && result.value !== undefined) {
+        setValue(result.value);
+        setCode('');
+        setStage('revealed');
+      } else {
+        setError(result.error ?? 'Η επαλήθευση απέτυχε.');
       }
-    });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Η επαλήθευση απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
   async function copyValue() {
@@ -536,19 +521,19 @@ function RevealModal({
       {stage === 'loading' && (
         <div className="space-y-4 text-center">
           <LockClosed20Regular className="mx-auto h-7 w-7 text-fluent-blue-600" />
-          {!error && <p className="text-sm text-fluent-neutral-70">Αποκρυπτογράφηση…</p>}
-          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {!error && <p className="text-[length:var(--fs-14)] text-fluent-neutral-70">Αποκρυπτογράφηση…</p>}
+          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[length:var(--fs-14)] text-red-700">{error}</p>}
           {error && <Button className="w-full" variant="primary" disabled={pending} onClick={revealPersonal}>Δοκίμασε ξανά</Button>}
         </div>
       )}
 
       {stage === 'confirm' && (
         <div className="space-y-4">
-          <div className="rounded-lg bg-fluent-neutral-4 p-4 text-sm text-fluent-neutral-80">
+          <div className="rounded-lg bg-fluent-neutral-4 p-4 text-[length:var(--fs-14)] text-fluent-neutral-80">
             <LockClosed20Regular className="mb-2 h-6 w-6 text-fluent-blue-600" />
             <p>Για το <strong>{secret.label}</strong> θα σταλεί κωδικός 6 ψηφίων. Ισχύει για 5 λεπτά και χρησιμοποιείται μία φορά.</p>
           </div>
-          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[length:var(--fs-14)] text-red-700">{error}</p>}
           <Button className="w-full" variant="primary" disabled={pending} onClick={requestCode}>
             {pending ? 'Αποστολή…' : 'Αποστολή OTP'}
           </Button>
@@ -557,7 +542,7 @@ function RevealModal({
 
       {stage === 'code' && (
         <form onSubmit={verify} className="space-y-4">
-          <label className="block text-center text-sm font-medium text-fluent-neutral-80">
+          <label className="block text-center text-[length:var(--fs-14)] font-medium text-fluent-neutral-80">
             Κωδικός 6 ψηφίων
             <input
               autoFocus
@@ -568,10 +553,10 @@ function RevealModal({
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="mt-2 h-14 w-full rounded-md border border-fluent-neutral-20 text-center font-mono text-2xl tracking-[0.5em] outline-none focus:border-fluent-blue-500 focus:ring-2 focus:ring-fluent-blue-100"
+              className="mt-2 h-14 w-full rounded-md border border-fluent-neutral-20 text-center font-mono text-[length:var(--fs-24)] tracking-[0.5em] outline-none focus:border-fluent-blue-500 focus:ring-2 focus:ring-fluent-blue-100"
             />
           </label>
-          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[length:var(--fs-14)] text-red-700">{error}</p>}
           <Button type="submit" className="w-full" variant="primary" disabled={pending || code.length !== 6}>
             {pending ? 'Επαλήθευση…' : 'Επαλήθευση και αποκάλυψη'}
           </Button>
@@ -583,8 +568,8 @@ function RevealModal({
 
       {stage === 'revealed' && value !== null && (
         <div className="space-y-3">
-          <textarea readOnly rows={6} value={value} className="w-full resize-y rounded-md border border-fluent-neutral-20 bg-fluent-neutral-4 p-3 font-mono text-xs text-fluent-neutral-90 outline-none" />
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          <textarea readOnly rows={6} value={value} className="w-full resize-y rounded-md border border-fluent-neutral-20 bg-fluent-neutral-4 p-3 font-mono text-[length:var(--fs-12)] text-fluent-neutral-90 outline-none" />
+          {error && <p role="alert" className="text-[length:var(--fs-14)] text-red-700">{error}</p>}
           <Button className="w-full" variant="primary" onClick={copyValue} icon={<Copy20Regular />}>
             {copied ? 'Αντιγράφηκε' : 'Αντιγραφή τιμής'}
           </Button>
@@ -612,7 +597,7 @@ function ShareModal({
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set(initialUserIds));
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
 
   function toggle(userId: string) {
     setSelected((current) => {
@@ -623,17 +608,19 @@ function ShareModal({
     });
   }
 
-  function save() {
+  async function save() {
+    if (pending) return;
     setError(null);
-    startTransition(async () => {
-      try {
-        const result = await updateVaultSecretShares(projectId, secret.id, [...selected]);
-        if (result.ok) onSaved();
-        else setError(result.error ?? 'Η αποθήκευση απέτυχε.');
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Η αποθήκευση απέτυχε.');
-      }
-    });
+    setPending(true);
+    try {
+      const result = await updateVaultSecretShares(projectId, secret.id, [...selected]);
+      if (result.ok) onSaved();
+      else setError(result.error ?? 'Η αποθήκευση απέτυχε.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Η αποθήκευση απέτυχε.');
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -644,12 +631,12 @@ function ShareModal({
       size="sm"
     >
       <div className="space-y-4">
-        <div className="rounded-md bg-fluent-neutral-4 px-3 py-2 text-xs text-fluent-neutral-70">
+        <div className="rounded-md bg-fluent-neutral-4 px-3 py-2 text-[length:var(--fs-12)] text-fluent-neutral-70">
           Η κοινοποίηση αφορά μόνο αυτό το μυστικό. Μπορείς να την ανακαλέσεις ανά πάσα στιγμή.
         </div>
-        <div className="max-h-80 space-y-1 overflow-y-auto">
+        <div className="space-y-1">
           {users.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-fluent-neutral-60">
+            <p className="px-3 py-6 text-center text-[length:var(--fs-14)] text-fluent-neutral-60">
               Δεν υπάρχουν άλλοι συμμετέχοντες στο έργο.
             </p>
           ) : users.map((user) => (
@@ -661,13 +648,13 @@ function ShareModal({
                 className="h-4 w-4 accent-fluent-blue-500"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-fluent-neutral-90">{user.name}</span>
-                <span className="block truncate text-xs text-fluent-neutral-60">{user.email}</span>
+                <span className="block truncate text-[length:var(--fs-14)] font-medium text-fluent-neutral-90">{user.name}</span>
+                <span className="block truncate text-[length:var(--fs-12)] text-fluent-neutral-60">{user.email}</span>
               </span>
             </label>
           ))}
         </div>
-        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[length:var(--fs-14)] text-red-700">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
           <Button onClick={onClose}>Ακύρωση</Button>
           <Button variant="primary" disabled={pending} onClick={save}>{pending ? 'Αποθήκευση…' : 'Αποθήκευση κοινοποίησης'}</Button>

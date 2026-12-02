@@ -13,6 +13,8 @@ import {
   canSubmitVaultRequest,
 } from '@/lib/vault-request-policy';
 import type { VaultRequestCreateInput, VaultRequestSubmitInput } from '@/lib/vault-request-types';
+import { canAccessProjectVault } from '@/lib/vault-policy';
+import { listVaultShareRecipients } from '@/lib/vault-data';
 import { computeInProgressTimerUpdate } from '@/lib/task-in-progress-timer';
 
 const metadataSchema = z.object({
@@ -40,7 +42,7 @@ async function requireParticipant(projectId: string) {
   const [user, project] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, name: true, isAIAgent: true },
+      select: { id: true, email: true, name: true, isAIAgent: true, mustChangePassword: true, role: true, userType: true, companyId: true },
     }),
     prisma.project.findUnique({
       where: { id: projectId },
@@ -49,18 +51,16 @@ async function requireParticipant(projectId: string) {
         name: true,
         workspaceId: true,
         ownerId: true,
-        owner: { select: { id: true, isAIAgent: true } },
-        members: { select: { userId: true, user: { select: { id: true, isAIAgent: true } } } },
+        primaryCompanyId: true,
+        members: { select: { userId: true } },
       },
     }),
   ]);
-  if (!user || user.isAIAgent) throw new Error('Δεν έχεις πρόσβαση σε αυτή την ενέργεια.');
+  if (!user || user.isAIAgent || user.mustChangePassword) throw new Error('Δεν έχεις πρόσβαση σε αυτή την ενέργεια.');
   if (!project) throw new Error('Το έργο δεν βρέθηκε.');
 
-  const participantIds = new Set(project.members.map((member) => member.userId));
-  participantIds.add(project.ownerId);
-  if (!participantIds.has(user.id)) {
-    throw new Error('Μόνο οι συμμετέχοντες του έργου μπορούν να χρησιμοποιήσουν τα αιτήματα Vault.');
+  if (!canAccessProjectVault(user, project)) {
+    throw new Error('Δεν έχεις πρόσβαση στα αιτήματα Vault αυτού του έργου.');
   }
   return { user, project };
 }
@@ -75,6 +75,8 @@ async function requireRequest(projectId: string, requestId: string) {
       taskId: true,
       requesterId: true,
       providerId: true,
+      requester: { select: { userType: true } },
+      provider: { select: { userType: true } },
       secretId: true,
       label: true,
       category: true,
@@ -98,12 +100,14 @@ async function requireRequest(projectId: string, requestId: string) {
   return { ...context, request };
 }
 
-function requestLink(projectId: string, requestId: string) {
-  return `/projects/${projectId}?tab=vault&request=${requestId}`;
+function requestLink(projectId: string, requestId: string, userType: string) {
+  const prefix = userType === 'customer' ? '/portal' : '';
+  return `${prefix}/projects/${projectId}?tab=vault&request=${requestId}`;
 }
 
 function revalidateVaultRequest(projectId: string) {
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/portal/projects/${projectId}`);
   revalidatePath('/board');
   revalidatePath('/dashboard');
 }
@@ -127,13 +131,13 @@ export async function createVaultRequest(
   if (!parsed.success) return { ok: false, error: 'Συμπλήρωσε αποδέκτη, τίτλο, τύπο, περιβάλλον και περιγραφή.' };
   if (parsed.data.providerId === user.id) return { ok: false, error: 'Επίλεξε ένα άλλο μέλος του έργου.' };
 
-  const participants = new Set(project.members.map((member) => member.userId));
-  participants.add(project.ownerId);
-  const providerIsAI = project.ownerId === parsed.data.providerId
-    ? project.owner.isAIAgent
-    : project.members.find((member) => member.userId === parsed.data.providerId)?.user.isAIAgent;
-  if (!participants.has(parsed.data.providerId) || providerIsAI) {
-    return { ok: false, error: 'Ο αποδέκτης πρέπει να είναι συμμετέχων του έργου.' };
+  const recipients = await listVaultShareRecipients(projectId, user.id, {
+    primaryCompanyId: project.primaryCompanyId,
+    customerView: user.userType === 'customer',
+  });
+  const provider = recipients.find((recipient) => recipient.id === parsed.data.providerId);
+  if (!provider) {
+    return { ok: false, error: 'Ο αποδέκτης πρέπει να έχει πρόσβαση στο Vault του έργου.' };
   }
 
   const requestId = randomUUID();
@@ -146,7 +150,7 @@ export async function createVaultRequest(
         title: `Vault: ${parsed.data.label}`,
         description: 'Ασφαλής ανταλλαγή μυστικού με διμερή επιβεβαίωση στο Vault του έργου.',
         status: 'todo',
-        visibility: 'shared',
+        visibility: 'internal',
         addToCalendar: false,
         addToTeams: false,
         createdById: user.id,
@@ -183,7 +187,7 @@ export async function createVaultRequest(
         title: 'Νέο αίτημα Vault',
         message: `Ο/Η ${user.name ?? user.email} ζητά το «${parsed.data.label}» στο έργο ${project.name}.`,
         type: 'approval',
-        link: requestLink(projectId, requestId),
+        link: requestLink(projectId, requestId, provider.userType),
       },
     });
   });
@@ -290,7 +294,7 @@ export async function submitVaultRequest(
           title: 'Υποβλήθηκε μυστικό στο Vault',
           message: `Το «${request.label}» αναμένει τον έλεγχο και την επιβεβαίωσή σου στο έργο ${project.name}.`,
           type: 'approval',
-          link: requestLink(projectId, requestId),
+          link: requestLink(projectId, requestId, request.requester.userType),
         },
       });
     });
@@ -359,7 +363,7 @@ export async function rejectVaultRequest(
         title: 'Ζητήθηκε διόρθωση στο Vault',
         message: `Υπάρχει νέα απάντηση για το «${request.label}» στο έργο ${project.name}.`,
         type: 'approval',
-        link: requestLink(projectId, requestId),
+        link: requestLink(projectId, requestId, request.provider.userType),
       },
     });
     });
@@ -425,7 +429,7 @@ export async function confirmVaultRequest(
           title: 'Επιβεβαιώθηκε το μυστικό Vault',
           message: `Ο/Η ${user.name ?? user.email} επιβεβαίωσε το «${request.label}». Η εργασία ολοκληρώθηκε.`,
           type: 'approval',
-          link: requestLink(projectId, requestId),
+          link: requestLink(projectId, requestId, request.provider.userType),
         },
       });
     });

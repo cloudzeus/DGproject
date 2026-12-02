@@ -9,9 +9,7 @@ import { ProjectCompaniesManager } from './project-companies-manager';
 import type { ProjectFileItem } from './project-files';
 import type { ProjectEmail } from './project-emails-tab';
 import type { HistoryEntry } from './project-history-tab';
-import type { VaultEligibleUser } from './project-vault-tab';
-import type { VaultAuditEntry, VaultSecretMetadata } from '@/lib/vault-types';
-import type { VaultRequestView } from '@/lib/vault-request-types';
+import { listVisibleVault, listVaultShareRecipients, listProjectVaultRequests } from '@/lib/vault-data';
 import type { EmailTrackingInfo } from '@/components/email/email-tracking-badge';
 import { refreshProjectEmailTracking } from '@/lib/email-tracking';
 
@@ -346,156 +344,14 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     explanation: check.explanation, createdAt: check.createdAt.toISOString(),
   }]));
 
-  // Personal vault: list only secrets created by the current user or explicitly
-  // shared with them. Neither admins nor project owners can bypass this boundary.
-  const vaultSecretVisibility = {
-    OR: [
-      { createdById: sessionUserId },
-      { shares: { some: { userId: sessionUserId } } },
-    ],
-  };
-  const [vaultSecretsRaw, vaultAuditRaw, vaultRequestsRaw] = await Promise.all([
-    prisma.vaultSecret.findMany({
-      where: { projectId: id, ...vaultSecretVisibility },
-      orderBy: [{ environment: 'asc' }, { label: 'asc' }],
-      select: {
-        id: true,
-        label: true,
-        category: true,
-        environment: true,
-        version: true,
-        createdById: true,
-        createdAt: true,
-        updatedAt: true,
-        createdBy: { select: { name: true, email: true } },
-        updatedBy: { select: { name: true, email: true } },
-        shares: { select: { userId: true } },
-      },
-    }),
-    prisma.vaultAuditLog.findMany({
-      where: {
-        projectId: id,
-        OR: [
-          { secret: { is: vaultSecretVisibility } },
-          { actorId: sessionUserId, secretId: null },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-      select: {
-        id: true,
-        action: true,
-        createdAt: true,
-        secret: { select: { label: true } },
-        actor: { select: { name: true, email: true } },
-      },
-    }),
-    prisma.vaultRequest.findMany({
-      where: {
-        projectId: id,
-        OR: [{ requesterId: sessionUserId }, { providerId: sessionUserId }],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      select: {
-        id: true,
-        label: true,
-        category: true,
-        environment: true,
-        description: true,
-        status: true,
-        requesterId: true,
-        providerId: true,
-        taskId: true,
-        secretId: true,
-        providerConfirmedAt: true,
-        requesterConfirmedAt: true,
-        createdAt: true,
-        updatedAt: true,
-        requester: { select: { name: true, email: true } },
-        provider: { select: { name: true, email: true } },
-        task: { select: { title: true, status: true } },
-        messages: {
-          orderBy: { createdAt: 'asc' },
-          take: 50,
-          select: {
-            id: true,
-            authorId: true,
-            body: true,
-            createdAt: true,
-            author: { select: { name: true, email: true } },
-          },
-        },
-      },
+  const [{ vaultSecrets, vaultAuditEntries }, vaultRequests, vaultShareRecipients] = await Promise.all([
+    listVisibleVault(id, sessionUserId),
+    listProjectVaultRequests(id, sessionUserId),
+    listVaultShareRecipients(id, sessionUserId, {
+      primaryCompanyId: project.primaryCompanyId,
+      customerView: false,
     }),
   ]);
-  const vaultSecrets: VaultSecretMetadata[] = vaultSecretsRaw.map((secret) => ({
-    id: secret.id,
-    label: secret.label,
-    category: secret.category,
-    environment: secret.environment,
-    version: secret.version,
-    createdAt: secret.createdAt,
-    updatedAt: secret.updatedAt,
-    createdByName: secret.createdBy?.name ?? secret.createdBy?.email ?? 'Διαγραμμένος χρήστης',
-    updatedByName: secret.updatedBy ? secret.updatedBy.name ?? secret.updatedBy.email : null,
-    ownedByMe: secret.createdById === sessionUserId,
-    sharedUserIds: secret.createdById === sessionUserId ? secret.shares.map((share) => share.userId) : [],
-  }));
-  const vaultAuditEntries: VaultAuditEntry[] = vaultAuditRaw.map((entry) => ({
-    id: entry.id,
-    action: entry.action,
-    secretLabel: entry.secret?.label ?? null,
-    actorName: entry.actor?.name ?? entry.actor?.email ?? 'Διαγραμμένος χρήστης',
-    createdAt: entry.createdAt,
-  }));
-  const vaultRequests: VaultRequestView[] = vaultRequestsRaw.map((request) => ({
-    id: request.id,
-    label: request.label,
-    category: request.category,
-    environment: request.environment,
-    description: request.description,
-    status: request.status,
-    requesterId: request.requesterId,
-    requesterName: request.requester.name ?? request.requester.email,
-    providerId: request.providerId,
-    providerName: request.provider.name ?? request.provider.email,
-    taskId: request.taskId,
-    taskTitle: request.task.title,
-    taskStatus: request.task.status,
-    secretId: request.secretId,
-    providerConfirmedAt: request.providerConfirmedAt,
-    requesterConfirmedAt: request.requesterConfirmedAt,
-    createdAt: request.createdAt,
-    updatedAt: request.updatedAt,
-    messages: request.messages.map((entry) => ({
-      id: entry.id,
-      authorId: entry.authorId,
-      authorName: entry.author.name ?? entry.author.email,
-      body: entry.body,
-      createdAt: entry.createdAt,
-    })),
-  }));
-  const vaultEligibleUsersMap = new Map<string, VaultEligibleUser>();
-  if (!project.owner.isAIAgent && project.owner.id !== sessionUserId) {
-    vaultEligibleUsersMap.set(project.owner.id, {
-      id: project.owner.id,
-      name: project.owner.name ?? project.owner.email,
-      email: project.owner.email,
-    });
-  }
-  for (const member of project.members) {
-    if (member.user.isAIAgent || member.user.id === sessionUserId || vaultEligibleUsersMap.has(member.user.id)) continue;
-    vaultEligibleUsersMap.set(member.user.id, {
-      id: member.user.id,
-      name: member.user.name ?? member.user.email,
-      email: member.user.email,
-    });
-  }
-  const vaultEligibleUsers = [...vaultEligibleUsersMap.values()].sort((a, b) =>
-    a.name.localeCompare(b.name, 'el'),
-  );
-
   const projectMemberOptionsMap = new Map<string, { id: string; name: string; email: string }>();
   for (const member of project.members) {
     projectMemberOptionsMap.set(member.user.id, {
@@ -1099,7 +955,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         vaultAuditEntries={vaultAuditEntries}
         vaultRequests={vaultRequests}
         currentUserEmail={session?.user?.email ?? ''}
-        vaultEligibleUsers={vaultEligibleUsers}
+        vaultShareRecipients={vaultShareRecipients}
       />
       <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-4">
         <div className="flex items-center justify-end">

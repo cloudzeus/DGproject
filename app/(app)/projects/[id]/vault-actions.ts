@@ -15,7 +15,8 @@ import {
   VaultCryptoError,
 } from '@/lib/vault-crypto';
 import type { VaultSecretInput } from '@/lib/vault-types';
-import { canManageVaultSecret, canRevealVaultValue, requiresVaultOtp } from '@/lib/vault-policy';
+import { listVaultShareRecipients } from '@/lib/vault-data';
+import { canAccessProjectVault, canManageVaultSecret, canRevealVaultValue, requiresVaultOtp } from '@/lib/vault-policy';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_MS = 60 * 1000;
@@ -53,9 +54,11 @@ async function requireUser() {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, role: true, userType: true, isAIAgent: true },
+    select: { id: true, email: true, name: true, role: true, userType: true, companyId: true, isAIAgent: true, mustChangePassword: true },
   });
-  if (!user || user.isAIAgent) throw new Error('Δεν έχεις πρόσβαση σε αυτή την ενέργεια.');
+  if (!user || user.isAIAgent || user.mustChangePassword) {
+    throw new Error('Δεν έχεις πρόσβαση σε αυτή την ενέργεια.');
+  }
   return user;
 }
 
@@ -67,14 +70,13 @@ async function requireParticipant(projectId: string) {
       id: true,
       name: true,
       ownerId: true,
+      primaryCompanyId: true,
       members: { select: { userId: true } },
     },
   });
   if (!project) throw new Error('Το έργο δεν βρέθηκε.');
 
-  const isMember = project.members.some((member) => member.userId === user.id);
-  const isPrivileged = user.role === 'admin' || user.role === 'manager';
-  if (!isPrivileged && project.ownerId !== user.id && !isMember) {
+  if (!canAccessProjectVault(user, project)) {
     throw new Error('Δεν έχεις πρόσβαση στο Vault αυτού του έργου.');
   }
 
@@ -126,6 +128,7 @@ async function requireSharedRevealAccess(projectId: string, secretId: string) {
 
 function revalidateVault(projectId: string) {
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/portal/projects/${projectId}`);
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -280,14 +283,10 @@ export async function updateVaultSecretShares(
   const { user, project } = await requireOwnedSecret(projectId, secretId);
   const targetIds = Array.from(new Set(userIds)).slice(0, 200);
 
-  const [owner, members, currentShares] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: project.ownerId },
-      select: { id: true, name: true, email: true, isAIAgent: true },
-    }),
-    prisma.projectMember.findMany({
-      where: { projectId },
-      select: { userId: true, user: { select: { name: true, email: true, isAIAgent: true } } },
+  const [recipients, currentShares] = await Promise.all([
+    listVaultShareRecipients(projectId, user.id, {
+      primaryCompanyId: project.primaryCompanyId,
+      customerView: user.userType === 'customer',
     }),
     prisma.vaultSecretShare.findMany({
       where: { secretId },
@@ -295,21 +294,12 @@ export async function updateVaultSecretShares(
     }),
   ]);
 
-  const eligible = new Map<string, { name: string }>();
-  if (owner && !owner.isAIAgent && owner.id !== user.id) {
-    eligible.set(owner.id, { name: owner.name ?? owner.email });
-  }
-  for (const member of members) {
-    if (!member.user.isAIAgent && member.userId !== user.id) {
-      eligible.set(member.userId, { name: member.user.name ?? member.user.email });
-    }
-  }
-
-  if (targetIds.some((id) => !eligible.has(id))) {
+  const eligible = new Map(recipients.map((recipient) => [recipient.id, recipient]));
+  const currentIds = new Set(currentShares.map((share) => share.userId));
+  if (targetIds.some((id) => !eligible.has(id) && !currentIds.has(id))) {
     return { ok: false, error: 'Η κοινοποίηση επιτρέπεται μόνο προς άλλους συμμετέχοντες του έργου.' };
   }
 
-  const currentIds = new Set(currentShares.map((share) => share.userId));
   const targetIdSet = new Set(targetIds);
   const toShare = targetIds.filter((id) => !currentIds.has(id));
   const toRevoke = [...currentIds].filter((id) => !targetIdSet.has(id));

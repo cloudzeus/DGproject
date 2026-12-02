@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { PortalStatusBar } from '@/components/portal/status-bar';
 import {
   countByState,
@@ -18,7 +18,7 @@ import { PortalFiles, type PortalFile } from './portal-files';
 import { PortalMeetingCard } from '@/components/portal/meeting-card';
 import type { PortalMeetingSummary } from '@/lib/portal/meetings';
 
-type Tab = 'overview' | 'questions' | 'tasks' | 'gantt' | 'files' | 'meetings' | 'team';
+type Tab = 'overview' | 'questions' | 'tasks' | 'gantt' | 'files' | 'meetings' | 'team' | 'vault';
 
 const fmtDay = new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'short' });
 
@@ -41,6 +41,8 @@ export function PortalProjectTabs({
   team,
   files,
   meetings,
+  vault,
+  initialTab,
   projectId,
   projectName,
   projectCode,
@@ -52,6 +54,8 @@ export function PortalProjectTabs({
   team: PortalTeamMember[];
   files: PortalFile[];
   meetings: PortalMeetingSummary[];
+  vault: ReactNode;
+  initialTab: Tab;
   projectId: string;
   projectName: string;
   projectCode: string | null;
@@ -59,7 +63,7 @@ export function PortalProjectTabs({
   color: string;
   dueDate: string | null;
 }) {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   const counts = useMemo(() => countByState(tasks.map((t) => t.status)), [tasks]);
   const pct = completionPct(counts);
@@ -96,6 +100,7 @@ export function PortalProjectTabs({
     { key: 'questions', label: 'Ερωτήσεις', count: questionCount },
     { key: 'tasks', label: 'Εργασίες', count: total },
     { key: 'gantt', label: 'Gantt' },
+    { key: 'vault', label: 'Vault' },
     { key: 'files', label: 'Αρχεία', count: files.length },
     { key: 'meetings', label: 'Συσκέψεις', count: meetings.length },
     { key: 'team', label: 'Ομάδα', count: team.length },
@@ -142,7 +147,7 @@ export function PortalProjectTabs({
                 type="button"
                 onClick={() => setTab(t.key)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative shrink-0 px-3 pb-2.5 pt-1 text-sm font-medium transition-colors ${
+                className={`relative min-h-11 shrink-0 px-3 pb-2.5 pt-1 text-sm font-medium transition-colors ${
                   active
                     ? 'text-fluent-blue-700'
                     : 'text-fluent-neutral-60 hover:text-fluent-neutral-90'
@@ -256,6 +261,7 @@ export function PortalProjectTabs({
         {tab === 'gantt' && (
           <PortalGantt projectId={projectId} projectName={projectName} color={color} tasks={tasks} />
         )}
+        {tab === 'vault' && vault}
         {tab === 'files' && <PortalFiles files={files} />}
         {tab === 'team' && <PortalTeam members={team} projectCode={projectCode} projectName={projectName} />}
         {tab === 'meetings' && (
