@@ -115,6 +115,7 @@ export async function POST(req: NextRequest) {
         data: {
           code,
           sourceId: source.id,
+          originProjectId: source.defaultProjectId,
           reporterEmail,
           reporterName,
           originUrl,

@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
   const role = session?.user?.role
-  if (!session?.user?.id || (role !== 'admin' && role !== 'manager')) redirect('/dashboard')
+  if (!session?.user?.id || session.user.userType !== 'employee' || (role !== 'admin' && role !== 'manager')) redirect('/dashboard')
 
   const { id } = await params
   const ticket = await prisma.ticket.findUnique({
@@ -82,6 +82,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     <div className="p-6 max-w-6xl mx-auto">
       <Link href="/tickets" className="text-sm text-fluent-blue-600 hover:underline">← Όλα τα tickets</Link>
       <TicketDetailClient
+        key={events.filter((event) => event.type === 'analyzed' && typeof event.payload?.confidence === 'number').at(-1)?.id ?? ticket.id}
         ticket={{
           id: ticket.id,
           code: ticket.code,
@@ -99,9 +100,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
           aiCategory: ticket.aiCategory,
           priority: ticket.priority,
           aiPriority: ticket.aiPriority,
-          aiSuggestedProjectId: ticket.aiSuggestedProjectId ?? ticket.source.defaultProjectId,
+          originProjectId: ticket.originProjectId,
+          aiSuggestedProjectId: ticket.originProjectId ?? ticket.aiSuggestedProjectId ?? ticket.source.defaultProjectId,
           aiSuggestedAssigneeId: ticket.aiSuggestedAssigneeId,
           aiReasoning: ticket.aiReasoning,
+          aiHistoryAnalysis: ticket.aiHistoryAnalysis,
           aiConfidence: ticket.aiConfidence,
           aiError: ticket.aiError,
           resolutionSummary: ticket.resolutionSummary,

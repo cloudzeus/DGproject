@@ -19,7 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     role: session.user.role,
     userType: session.user.userType ?? '',
   }, project.ownerId)) {
-    return NextResponse.json({ ok: false, error: 'Μόνο ο δημιουργός του έργου μπορεί να ανεβάσει τη σύμβαση.' }, { status: 403 })
+    return NextResponse.json({ ok: false, error: 'Μόνο ο δημιουργός του έργου ή διαχειριστής μπορεί να ανεβάσει τη σύμβαση.' }, { status: 403 })
   }
 
   let form: FormData

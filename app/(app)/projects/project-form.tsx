@@ -100,13 +100,18 @@ export function ProjectForm({ users, initial, onSubmit, onCancel, submitLabel }:
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-fluent-neutral-70 mb-1">Περιγραφή</label>
+        <label className="block text-xs font-medium text-fluent-neutral-70 mb-1" htmlFor="project-description">Σύντομη περιγραφή έργου</label>
         <textarea
+          id="project-description"
           name="description"
+          aria-describedby="project-description-help"
           defaultValue={initial?.description ?? ''}
           rows={3}
           className="w-full px-3 py-2 rounded-md border border-fluent-neutral-20 text-sm focus:border-fluent-blue-500 focus:outline-none"
         />
+        <p id="project-description-help" className="mt-1 text-xs text-fluent-neutral-70">
+          Σε 2–3 προτάσεις, γράψτε τι κάνει το έργο, ποιον εξυπηρετεί και τι καλύπτει. Το AI χρησιμοποιεί την περιγραφή στις προτάσεις για tickets και tasks.
+        </p>
       </div>
 
       <div>

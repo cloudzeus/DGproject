@@ -5,9 +5,12 @@ import { canCheckProjectContract, canUploadProjectContract, type ContractActor }
 const owner: ContractActor = { id: 'owner', role: 'member', userType: 'employee' }
 const project = { ownerId: 'owner', members: [{ userId: 'member' }] }
 
-test('only the actual employee project owner can upload a contract', () => {
+test('project owners and internal administrators can upload a contract', () => {
   assert.equal(canUploadProjectContract(owner, project.ownerId), true)
-  assert.equal(canUploadProjectContract({ ...owner, id: 'other', role: 'admin' }, project.ownerId), false)
+  assert.equal(canUploadProjectContract({ ...owner, id: 'admin', role: 'admin' }, project.ownerId), true)
+  assert.equal(canUploadProjectContract({ ...owner, id: 'manager', role: 'manager' }, project.ownerId), true)
+  assert.equal(canUploadProjectContract({ ...owner, id: 'other' }, project.ownerId), false)
+  assert.equal(canUploadProjectContract({ ...owner, role: 'viewer' }, project.ownerId), false)
   assert.equal(canUploadProjectContract({ ...owner, userType: 'customer' }, project.ownerId), false)
   assert.equal(canUploadProjectContract(null, project.ownerId), false)
 })

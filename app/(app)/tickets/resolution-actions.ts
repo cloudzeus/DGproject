@@ -5,73 +5,31 @@ import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/tickets/source-auth'
-import { maskPII } from '@/lib/tickets/mask'
+import { enrichTicketText } from '@/lib/tickets/enrich'
 
-// Resolution capture is open to every authenticated team member — the person
-// completing the task is usually NOT a triager (spec §1).
+// Resolution capture is open to employees only — the person completing the
+// task is usually NOT a triager (spec §1).
 async function requireUser(): Promise<string> {
   const session = await auth()
-  if (!session?.user?.id || session.user.userType === 'customer') {
+  if (!session?.user?.id || session.user.userType !== 'employee') {
     throw new Error('Απαιτείται σύνδεση μέλους ομάδας.')
   }
   return session.user.id
 }
 
 /**
- * Rewrite the resolver's free-text solution clearly in Greek via DeepSeek.
- * Keeps all technical facts, invents nothing, masks PII. Rate-limited per user.
- * The caller keeps the original text — a failure here never loses user input.
+ * Enrich the resolver's draft with the full project history. The result is
+ * returned for employee review only; saving and customer delivery stay manual.
  */
 export async function polishSolution(input: { ticketId: string; text: string }) {
   const userId = await requireUser()
-  const text = maskPII(input.text.trim()).slice(0, 4000)
-  if (text.length < 10) {
+  if (input.text.trim().length < 10) {
     return { ok: false as const, error: 'Γράψτε πρώτα μια σύντομη περιγραφή της λύσης.' }
   }
   if (!checkRateLimit(`polish:${userId}`, 20, 3_600_000)) {
     return { ok: false as const, error: 'Πολλές κλήσεις AI αυτή την ώρα — δοκιμάστε αργότερα.' }
   }
-  const apiKey = process.env.DEEPSEEK_API_KEY
-  const apiUrl = process.env.DEEPSEEK_API_URL || 'https://api.deepseek.com/v1/chat/completions'
-  if (!apiKey) return { ok: false as const, error: 'Η βελτίωση με AI δεν είναι διαθέσιμη.' }
-
-  const ticket = await prisma.ticket.findUnique({
-    where: { id: input.ticketId },
-    select: { subject: true, aiDescription: true },
-  })
-  if (!ticket) return { ok: false as const, error: 'Το ticket δεν βρέθηκε.' }
-
-  try {
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Είσαι τεχνικός συντάκτης. Ξαναγράφεις περιγραφές λύσεων σε καθαρά, δομημένα Ελληνικά για γνωσιακή βάση. Κρατάς ΟΛΑ τα τεχνικά στοιχεία (ονόματα αρχείων, ρυθμίσεις, βήματα), δεν προσθέτεις βήματα που δεν αναφέρονται, δεν εφευρίσκεις αιτίες. Απαντάς ΜΟΝΟ με το βελτιωμένο κείμενο, χωρίς εισαγωγή ή σχόλια.',
-          },
-          {
-            role: 'user',
-            content: `ΘΕΜΑ TICKET: ${maskPII(ticket.subject)}\nΤΕΧΝΙΚΗ ΑΝΑΛΥΣΗ: ${maskPII(ticket.aiDescription ?? '—').slice(0, 1500)}\n\nΚΕΙΜΕΝΟ ΛΥΣΗΣ ΠΡΟΣ ΒΕΛΤΙΩΣΗ:\n${text}`,
-          },
-        ],
-        temperature: 0.2,
-        max_tokens: 1024,
-      }),
-      cache: 'no-store',
-    })
-    if (!res.ok) throw new Error(`DeepSeek ${res.status}`)
-    const data = (await res.json()) as { choices: Array<{ message: { content: string } }> }
-    const polished = (data.choices?.[0]?.message?.content ?? '').trim().slice(0, 4000)
-    if (!polished) throw new Error('empty completion')
-    return { ok: true as const, text: polished }
-  } catch (err) {
-    console.error('[tickets] polishSolution failed:', err)
-    return { ok: false as const, error: 'Η βελτίωση απέτυχε — το κείμενό σας δεν χάθηκε.' }
-  }
+  return enrichTicketText({ ticketId: input.ticketId, kind: 'answer', text: input.text })
 }
 
 /**

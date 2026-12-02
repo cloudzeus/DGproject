@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { checkRateLimit } from '@/lib/tickets/source-auth'
+import { enrichTicketText } from '@/lib/tickets/enrich'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { reporterRecipients, sendTicketClarificationEmail } from '@/lib/tickets/emails'
@@ -12,6 +14,15 @@ async function requireMember(): Promise<string> {
   const session = await auth()
   if (!session?.user?.id || session.user.userType === 'customer') throw new Error('Απαιτείται σύνδεση μέλους ομάδας.')
   return session.user.id
+}
+
+export async function polishClarification(input: { ticketId: string; text: string }) {
+  const userId = await requireMember()
+  if (input.text.trim().length < 5) return { ok: false as const, error: 'Γράψτε πρώτα το ερώτημα προς τον πελάτη.' }
+  if (!checkRateLimit(`polish:${userId}`, 20, 3_600_000)) {
+    return { ok: false as const, error: 'Πολλές κλήσεις AI αυτή την ώρα — δοκιμάστε αργότερα.' }
+  }
+  return enrichTicketText({ ticketId: input.ticketId, kind: 'question', text: input.text })
 }
 
 /** Στέλνει ερώτηση διευκρίνισης στον reporter και βάζει το ticket σε «Αναμονή πελάτη». */

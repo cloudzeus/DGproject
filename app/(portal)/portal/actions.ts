@@ -39,8 +39,7 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024
 const MAX_TOTAL_BYTES = 15 * 1024 * 1024
 
 export async function createPortalTicket(input: FormData) {
-  // Το scope δεν χρειάζεται εδώ — αρκεί ότι το requirePortal πέτυχε.
-  const { email, name } = await requirePortal()
+  const { email, name, scope } = await requirePortal()
   const text = (key: string) => {
     const value = input.get(key)
     return typeof value === 'string' ? value : ''
@@ -48,6 +47,12 @@ export async function createPortalTicket(input: FormData) {
 
   const subject = text('subject').trim().slice(0, 200)
   const body = text('body').trim().slice(0, 5000)
+  const originProjectId = text('projectId').trim() || null
+  // The browser may suggest a project, but the server accepts only one from the
+  // authenticated company's scope. A forged id never attaches another project.
+  if (originProjectId && !scope.projectIds.includes(originProjectId)) {
+    return { ok: false as const, error: 'Το έργο δεν βρέθηκε στον λογαριασμό σας.' }
+  }
   const rawPriority = text('priority') || 'medium'
   if (subject.length < 3) return { ok: false as const, error: 'Το θέμα είναι πολύ σύντομο.' }
   if (body.length < 10) return { ok: false as const, error: 'Η περιγραφή είναι πολύ σύντομη.' }
@@ -96,11 +101,13 @@ export async function createPortalTicket(input: FormData) {
     })
   }
 
-  // Ίδιος έλεγχος διπλότυπων με το /api/tickets: ίδιο θέμα, ίδιος αποστολέας, 10'.
+  // Ίδιος έλεγχος διπλότυπων με το /api/tickets: ίδιο θέμα, ίδιος αποστολέας,
+  // ίδιο έργο, 10'. Το ίδιο θέμα σε διαφορετικό έργο είναι νέο αίτημα.
   const duplicate = await prisma.ticket.findFirst({
     where: {
       reporterEmail: email,
       subject,
+      originProjectId,
       createdAt: { gt: new Date(Date.now() - 10 * 60 * 1000) },
     },
     select: { id: true },
@@ -139,7 +146,8 @@ export async function createPortalTicket(input: FormData) {
             // ΠΟΤΕ από τη φόρμα — μόνο από το session. Δεν υπάρχει πεδίο να πλαστογραφηθεί.
             reporterEmail: email,
             reporterName: name,
-            originUrl: 'portal',
+            originProjectId,
+            originUrl: originProjectId ? `/portal/projects/${originProjectId}` : 'portal',
             subject,
             body,
             priority,

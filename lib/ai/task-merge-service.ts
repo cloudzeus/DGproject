@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { formatProjectHistory, loadProjectHistory } from '@/lib/tickets/project-history'
 import { createNotifications } from '@/lib/notifications'
 import { sendTrackedEmail } from '@/lib/email-tracking'
 import { appUrl, emailLayout, escapeHtml } from '@/lib/email-templates'
@@ -60,7 +61,13 @@ export async function generateTaskMergeProposals(projectId: string, actorId: str
   })
   if (tasks.length < 2) return 0
 
-  const { groups, meta } = await proposeTaskMerges(tasks)
+  const history = await loadProjectHistory(projectId)
+  const context = formatProjectHistory(
+    history,
+    tasks.map((task) => `${task.title} ${task.description ?? ''}`).join('\n'),
+    tasks.map((task) => task.id),
+  )
+  const { groups, meta } = await proposeTaskMerges(tasks, context)
   if (groups.length === 0) {
     await prisma.taskMergeProposal.updateMany({
       where: { projectId, status: 'pending' },

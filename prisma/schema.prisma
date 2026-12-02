@@ -521,6 +521,7 @@ model Project {
   costLines        ProjectCostLine[]
   emailMessages    EmailMessage[]
   ticketSources    TicketSource[]       @relation("SourceDefaultProject")
+  originTickets    Ticket[]             @relation("TicketOriginProject")
   primaryCompany   Company?             @relation("ProjectPrimaryCompany", fields: [primaryCompanyId], references: [id], onDelete: SetNull)
   companies        ProjectCompany[]
   proposalAnalyses ProposalAnalysis[]
@@ -1646,10 +1647,13 @@ model Ticket {
   sourceId      String
   reporterEmail String
   reporterName  String?
-  originUrl     String        @db.Text
-  subject       String
-  body          String        @db.Text // original user text, never overwritten
-  status        TicketStatus  @default(new)
+  originUrl       String        @db.Text
+  // The project screen from which an authenticated portal user opened the ticket.
+  // Separate from taskId: it exists before triage/conversion and drives history analysis.
+  originProjectId String?
+  subject         String
+  body            String        @db.Text // original user text, never overwritten
+  status          TicketStatus  @default(new)
   // Reporter-declared priority; kept separate from the LLM triage output.
   priority      TaskPriority?
   // Unguessable token for the public status page /t/{token} and email links
@@ -1663,6 +1667,7 @@ model Ticket {
   aiSuggestedProjectId  String?
   aiSuggestedAssigneeId String?
   aiReasoning           String?         @db.Text
+  aiHistoryAnalysis     String?         @db.Text // answered/contradiction findings with evidence
   aiConfidence          Float?
   aiError               String?         @db.Text
 
@@ -1678,14 +1683,16 @@ model Ticket {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  source      TicketSource       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  task        Task?              @relation("TicketTask", fields: [taskId], references: [id], onDelete: SetNull)
-  events      TicketEvent[]
-  attachments TicketAttachment[]
-  messages    TicketMessage[]
+  source        TicketSource       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  originProject Project?           @relation("TicketOriginProject", fields: [originProjectId], references: [id], onDelete: SetNull)
+  task          Task?              @relation("TicketTask", fields: [taskId], references: [id], onDelete: SetNull)
+  events        TicketEvent[]
+  attachments   TicketAttachment[]
+  messages      TicketMessage[]
 
   @@index([status, createdAt])
   @@index([sourceId])
+  @@index([originProjectId])
   @@index([reporterEmail])
   @@index([mergedIntoId])
 }

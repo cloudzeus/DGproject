@@ -110,7 +110,7 @@ function MenuItem({
 }
 
 // Tabs shown to everyone; costing is filtered out below for non-privileged users.
-const TABS: { id: Tab; label: string; Icon: typeof Board20Regular; privilegedOnly?: boolean; hideForCustomer?: boolean }[] = [
+const TABS: { id: Tab; label: string; Icon: typeof Board20Regular; privilegedOnly?: boolean; editorsOnly?: boolean; hideForCustomer?: boolean }[] = [
   { id: 'board', label: 'Board', Icon: Board20Regular },
   { id: 'list', label: 'Λίστα', Icon: List20Regular },
   { id: 'timeline', label: 'Χρονοδιάγραμμα', Icon: Calendar20Regular, hideForCustomer: true },
@@ -121,7 +121,7 @@ const TABS: { id: Tab; label: string; Icon: typeof Board20Regular; privilegedOnl
   { id: 'history', label: 'Ιστορικό', Icon: History20Regular, hideForCustomer: true },
   { id: 'costing', label: 'Κοστολόγηση', Icon: Money20Regular, privilegedOnly: true },
   { id: 'proposal', label: 'Πρόταση', Icon: DocumentSearch20Regular, privilegedOnly: true },
-  { id: 'contract', label: 'Σύμβαση', Icon: DocumentSearch20Regular, hideForCustomer: true },
+  { id: 'contract', label: 'Σύμβαση', Icon: DocumentSearch20Regular, editorsOnly: true, hideForCustomer: true },
   { id: 'vault', label: 'Vault', Icon: LockClosed20Regular },
   { id: 'reports', label: 'Αναφορές', Icon: DataBarVertical20Regular, hideForCustomer: true },
 ];
@@ -160,6 +160,7 @@ export function ProjectDetail({
   const canShowTab = (candidate: string | null): candidate is Tab => TABS.some(
     (item) => item.id === candidate
       && (!item.privilegedOnly || isPrivileged)
+      && (!item.editorsOnly || canUploadContract)
       && !(isCustomer && item.hideForCustomer),
   );
   const [tab, setTab] = useState<Tab>(() => canShowTab(requestedTab) ? requestedTab : 'board');
@@ -172,7 +173,7 @@ export function ProjectDetail({
 
   useEffect(() => {
     setTab(canShowTab(requestedTab) ? requestedTab : 'board');
-  }, [requestedTab, isPrivileged, isCustomer]);
+  }, [requestedTab, isPrivileged, isCustomer, canUploadContract]);
 
   function selectTab(next: Tab) {
     setTab(next);
@@ -376,7 +377,7 @@ export function ProjectDetail({
 
       <div className="bg-white border-b border-black/5 px-6 lg:px-8">
         <div className="max-w-[1600px] mx-auto flex gap-1 overflow-x-auto" aria-label="Ενότητες έργου">
-          {TABS.filter((t) => (!t.privilegedOnly || isPrivileged) && !(isCustomer && t.hideForCustomer)).map((t) => {
+          {TABS.filter((t) => (!t.privilegedOnly || isPrivileged) && (!t.editorsOnly || canUploadContract) && !(isCustomer && t.hideForCustomer)).map((t) => {
             const active = tab === t.id;
             const questionsCount = project.tasks.reduce(
               (sum, task) => sum + task.questions.length,
@@ -472,13 +473,13 @@ export function ProjectDetail({
             team={proposalTeam}
           />
         )}
-        {tab === 'contract' && !isCustomer && (
+        {tab === 'contract' && canUploadContract && (
           <ProjectContractTab
             projectId={project.id}
             contract={contract}
             tasks={contractTasks}
             canUpload={canUploadContract}
-            canCheck={canEdit}
+            canCheck={canUploadContract}
           />
         )}
         {tab === 'emails' && !isCustomer && (

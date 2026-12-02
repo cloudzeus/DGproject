@@ -9,12 +9,13 @@ export type ContractProjectAccess = {
   members: Array<{ userId: string }>
 }
 
-/** Only the actual employee who owns the project may replace its contract. */
+/** Project owners and internal administrators may upload or replace its contract. */
 export function canUploadProjectContract(
   actor: ContractActor | null | undefined,
   projectOwnerId: string,
 ): boolean {
-  return Boolean(actor && actor.userType === 'employee' && actor.id === projectOwnerId)
+  if (!actor || actor.userType !== 'employee' || actor.role === 'viewer') return false
+  return actor.role === 'admin' || actor.role === 'manager' || actor.id === projectOwnerId
 }
 
 /** Contract analysis is internal and limited to users who can edit the project. */

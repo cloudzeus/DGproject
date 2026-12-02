@@ -41,6 +41,7 @@ export function PortalShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const projectId = /^\/portal\/projects\/([^/]+)/.exec(pathname)?.[1];
 
   return (
     <div className="min-h-dvh bg-fluent-neutral-4 bg-mesh">
@@ -82,7 +83,7 @@ export function PortalShell({
 
           <PortalNotificationBell />
 
-          <NewTicketButton className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-fluent-blue-600 px-3 text-sm font-medium text-white hover:bg-fluent-blue-700">
+          <NewTicketButton projectId={projectId} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-fluent-blue-600 px-3 text-sm font-medium text-white hover:bg-fluent-blue-700">
             <Add16Regular />
             <span className="hidden sm:inline">Νέο αίτημα</span>
           </NewTicketButton>

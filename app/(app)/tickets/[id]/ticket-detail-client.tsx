@@ -31,9 +31,11 @@ type TicketView = {
   aiCategory: TicketCategory | null
   priority: TaskPriority | null
   aiPriority: TaskPriority | null
+  originProjectId: string | null
   aiSuggestedProjectId: string | null
   aiSuggestedAssigneeId: string | null
   aiReasoning: string | null
+  aiHistoryAnalysis: string | null
   aiConfidence: number | null
   aiError: string | null
   resolutionSummary: string | null
@@ -246,6 +248,10 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
             )}
           </div>
 
+          <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            Εσωτερική τεχνική ανάλυση για τους υπαλλήλους. Δεν αντιγράφεται στην εργασία και δεν εμφανίζεται στον πελάτη· η εργασία παίρνει αυτούσια την αρχική περιγραφή.
+          </p>
+
           {ticket.aiError && (
             <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Η αυτόματη ανάλυση απέτυχε — κάντε χειροκίνητο triage. ({ticket.aiError.slice(0, 200)})
@@ -297,6 +303,14 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
               </select>
             </div>
           </div>
+
+          {ticket.aiHistoryAnalysis && (
+            <details className="mt-3 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-fluent-neutral-80">
+              <summary className="cursor-pointer font-semibold text-amber-900">Έλεγχος ιστορικού — μόνο για υπαλλήλους</summary>
+              <p className="mt-1 text-[11px] text-amber-800">Προηγούμενες απαντήσεις και αντιφάσεις με παραπομπές στο ίδιο έργο. Απαιτεί ανθρώπινη επιβεβαίωση.</p>
+              <p className="mt-2 whitespace-pre-wrap leading-relaxed">{ticket.aiHistoryAnalysis}</p>
+            </details>
+          )}
 
           {ticket.aiReasoning && (
             <details className="mt-3 rounded-md bg-fluent-blue-50/50 px-3 py-2 text-xs text-fluent-neutral-70">
@@ -353,7 +367,6 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
                       projectId,
                       assigneeId: assigneeId || null,
                       title,
-                      description,
                       priority,
                     })
                   })

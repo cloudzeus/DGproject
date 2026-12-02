@@ -321,9 +321,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const canEdit =
     role === 'admin' || role === 'manager' || sessionUserId === project.ownerId;
+  const canManageContract = !isCustomer && canEdit && role !== 'viewer';
 
   // Contract text is deliberately never selected for the client payload.
-  const contractRaw = !isCustomer && canEdit
+  const contractRaw = canManageContract
     ? await prisma.projectContract.findUnique({
         where: { projectId: id },
         select: {
@@ -942,11 +943,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         proposalAnalysis={proposalAnalysis}
         proposalTeam={proposalTeamOptions}
         contract={contract}
-        contractTasks={canEdit && !isCustomer ? project.tasks.map((task) => ({
+        contractTasks={canManageContract ? project.tasks.map((task) => ({
           id: task.id, title: task.title, status: task.status,
           check: contractChecks.get(task.id) ?? null,
         })) : []}
-        canUploadContract={!isCustomer && sessionUserId === project.ownerId}
+        canUploadContract={canManageContract}
         catalogProducts={catalogProducts}
         catalogServices={catalogServices}
         emails={emails}

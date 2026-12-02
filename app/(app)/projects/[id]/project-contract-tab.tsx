@@ -2,11 +2,12 @@
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowUpload20Regular, DocumentSearch20Regular, Checkmark20Regular } from '@fluentui/react-icons'
+import { ArrowUpload20Regular, DocumentSearch20Regular, Checkmark20Regular, Sparkle20Regular } from '@fluentui/react-icons'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, statusLabel } from '@/lib/utils'
 import { checkTaskContractCoverage } from './contract-actions'
+import { ContractTaskModal } from './contract-task-modal'
 
 export type ContractCheckView = {
   coverage: 'covered' | 'partial' | 'not_found' | 'unclear'
@@ -46,6 +47,7 @@ export function ProjectContractTab({
   const [checkingId, setCheckingId] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [plannerOpen, setPlannerOpen] = useState(false)
   const [, startTransition] = useTransition()
 
   async function upload(file: File | undefined) {
@@ -82,14 +84,22 @@ export function ProjectContractTab({
               Εσωτερικός έλεγχος εύρους με DeepSeek. Το αρχείο και το πλήρες κείμενο δεν αποστέλλονται στον browser. Τα αποτελέσματα είναι ενδεικτικά και χρειάζονται ανθρώπινη επιβεβαίωση.
             </p>
           </div>
-          {canUpload && (
-            <div>
-              <input ref={fileRef} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(event) => void upload(event.target.files?.[0])} />
-              <Button type="button" variant="primary" icon={<ArrowUpload20Regular />} disabled={uploading} onClick={() => fileRef.current?.click()}>
-                {uploading ? 'Ανέβασμα…' : contract ? 'Αντικατάσταση σύμβασης' : 'Ανέβασμα σύμβασης'}
+          <div className="flex flex-wrap items-start justify-end gap-3">
+            {contract && canCheck && (
+              <Button type="button" variant="secondary" icon={<Sparkle20Regular />} onClick={() => { setError(null); setMessage(null); setPlannerOpen(true) }}>
+                AI εργασίες από σύμβαση
               </Button>
-            </div>
-          )}
+            )}
+            {canUpload && (
+              <div>
+                <input ref={fileRef} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(event) => void upload(event.target.files?.[0])} />
+                <Button type="button" variant="primary" icon={<ArrowUpload20Regular />} disabled={uploading} onClick={() => fileRef.current?.click()}>
+                  {uploading ? 'Ανέβασμα…' : contract ? 'Αντικατάσταση σύμβασης' : 'Ανέβασμα σύμβασης'}
+                </Button>
+                <p className="mt-2 text-center text-xs text-fluent-neutral-60">PDF ή DOCX (Word) · έως 20 MB</p>
+              </div>
+            )}
+          </div>
         </div>
         {contract ? (
           <dl className="mt-4 grid gap-3 border-t border-black/5 pt-4 text-sm sm:grid-cols-3">
@@ -143,6 +153,13 @@ export function ProjectContractTab({
           </div>
         )}
       </section>
+      {plannerOpen && contract && (
+        <ContractTaskModal
+          projectId={projectId}
+          onClose={() => setPlannerOpen(false)}
+          onCreated={(count) => setMessage(count === 1 ? 'Δημιουργήθηκε 1 εργασία από τη σύμβαση με την εκτιμώμενη ώρα της.' : `Δημιουργήθηκαν ${count} εργασίες από τη σύμβαση με τις εκτιμώμενες ώρες τους.`)}
+        />
+      )}
     </div>
   )
 }

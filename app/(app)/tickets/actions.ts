@@ -9,15 +9,16 @@ import { normalizeToBusinessHours } from '@/lib/business-hours'
 import { getUserLoads } from '@/lib/task-scheduling'
 import { sendTicketStatusEmail, sendTicketRejectedEmail, sendTicketMergedEmail, reporterRecipients } from '@/lib/tickets/emails'
 import { analyzeTicket } from '@/lib/tickets/triage'
+import { buildTicketTaskDescription } from '@/lib/tickets/task-description'
 import { formatDurationGr } from '@/lib/tickets/format-duration'
 import { resolveHelpCategory } from '@/lib/knowledge/help-category'
 import type { TaskPriority, TicketCategory, TicketStatus } from '@prisma/client'
 
-// Ticket triage is an admin/manager surface (spec §6).
+// Ticket triage and its AI analysis are employee-only admin/manager surfaces.
 async function requireTriager(): Promise<string> {
   const session = await auth()
   const role = session?.user?.role
-  if (!session?.user?.id || (role !== 'admin' && role !== 'manager')) {
+  if (!session?.user?.id || session.user.userType !== 'employee' || (role !== 'admin' && role !== 'manager')) {
     throw new Error('Δεν έχετε δικαίωμα διαχείρισης tickets.')
   }
   return session.user.id
@@ -51,7 +52,6 @@ export async function convertTicketToTask(input: {
   projectId: string
   assigneeId: string | null
   title: string
-  description: string
   priority: TaskPriority
   estimatedHours?: number | null
 }) {
@@ -60,7 +60,7 @@ export async function convertTicketToTask(input: {
   const ticket = await prisma.ticket.findUnique({
     where: { id: input.ticketId },
     select: {
-      id: true, code: true, status: true, subject: true, reporterEmail: true, reporterName: true, publicToken: true, originUrl: true,
+      id: true, code: true, status: true, subject: true, body: true, reporterEmail: true, reporterName: true, publicToken: true, originUrl: true,
       attachments: { select: { name: true, size: true, mimeType: true, url: true } },
     },
   })
@@ -88,7 +88,8 @@ export async function convertTicketToTask(input: {
     data: {
       projectId: input.projectId,
       title,
-      description: `${input.description.trim()}\n\n---\nΑπό ticket ${ticket.code} (${ticket.reporterEmail})\nΣελίδα: ${ticket.originUrl.slice(0, 500)}`,
+      // Το αυθεντικό αίτημα του πελάτη — ΠΟΤΕ η εσωτερική AI τεχνική ανάλυση.
+      description: buildTicketTaskDescription(ticket),
       status: 'todo',
       priority: input.priority,
       startDate,
@@ -256,8 +257,8 @@ export async function assignTicketEngineer(input: { ticketId: string; userId: st
   const ticket = await prisma.ticket.findUnique({
     where: { id: input.ticketId },
     select: {
-      id: true, status: true, taskId: true, subject: true, priority: true,
-      aiTitle: true, aiDescription: true, aiPriority: true, aiSuggestedProjectId: true,
+      id: true, status: true, taskId: true, subject: true, priority: true, originProjectId: true,
+      aiTitle: true, aiPriority: true, aiSuggestedProjectId: true,
       source: { select: { defaultProjectId: true } },
     },
   })
@@ -280,14 +281,13 @@ export async function assignTicketEngineer(input: { ticketId: string; userId: st
     return { ok: true as const }
   }
 
-  const projectId = ticket.aiSuggestedProjectId ?? ticket.source.defaultProjectId
+  const projectId = ticket.originProjectId ?? ticket.aiSuggestedProjectId ?? ticket.source.defaultProjectId
   if (!projectId) return { ok: false as const, error: 'Δεν υπάρχει προτεινόμενο έργο — ανοίξτε το ticket για πλήρη ανάθεση.' }
   return convertTicketToTask({
     ticketId: ticket.id,
     projectId,
     assigneeId: input.userId,
     title: ticket.aiTitle ?? ticket.subject,
-    description: ticket.aiDescription ?? '',
     priority: ticket.priority ?? ticket.aiPriority ?? 'medium',
   })
 }

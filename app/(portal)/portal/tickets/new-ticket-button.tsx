@@ -7,17 +7,16 @@ import { PortalNewTicketForm } from './new/portal-new-ticket-form';
 
 /**
  * Το «Νέο αίτημα» ανοίγει modal αντί να πλοηγεί σε δική του σελίδα.
- *
- * Ο πελάτης δεν χάνει τη λίστα των αιτημάτων του όσο γράφει, και το Escape
- * τον γυρίζει πίσω χωρίς navigation. Η διαδρομή /portal/tickets/new μένει
- * ενεργή για bookmarks και για συνδέσμους από email.
+ * Όταν ανοίγει από έργο, το projectId αποδίδει το πραγματικό context προέλευσης.
  */
 export function NewTicketButton({
   className,
   children = 'Νέο αίτημα',
+  projectId,
 }: {
   className?: string;
   children?: React.ReactNode;
+  projectId?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -30,10 +29,12 @@ export function NewTicketButton({
       {open && createPortal(
         <Modal
           title="Νέο αίτημα"
-          description="Περιγράψτε το θέμα. Θα λάβετε email επιβεβαίωσης και θα μπορείτε να παρακολουθείτε την πορεία του εδώ."
+          description={projectId
+            ? 'Το αίτημα θα συνδεθεί με αυτό το έργο. Περιγράψτε το θέμα και θα μπορείτε να παρακολουθείτε την πορεία του εδώ.'
+            : 'Περιγράψτε το θέμα. Θα λάβετε email επιβεβαίωσης και θα μπορείτε να παρακολουθείτε την πορεία του εδώ.'}
           onClose={() => setOpen(false)}
         >
-          <PortalNewTicketForm onCancel={() => setOpen(false)} />
+          <PortalNewTicketForm projectId={projectId} onCancel={() => setOpen(false)} />
         </Modal>,
         document.body,
       )}

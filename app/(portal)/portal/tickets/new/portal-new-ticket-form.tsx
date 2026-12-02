@@ -16,7 +16,7 @@ function fileSize(bytes: number) {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function PortalNewTicketForm({ onCancel }: { onCancel?: () => void }) {
+export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => void; projectId?: string }) {
   const router = useRouter();
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -59,6 +59,7 @@ export function PortalNewTicketForm({ onCancel }: { onCancel?: () => void }) {
     input.set('subject', subject);
     input.set('body', body);
     input.set('priority', priority);
+    if (projectId) input.set('projectId', projectId);
     files.forEach((file) => input.append('files', file));
 
     startTransition(async () => {

@@ -5,6 +5,8 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { analyzeTaskContractCoverage } from '@/lib/contracts/coverage'
 import { canCheckProjectContract } from '@/lib/contracts/policy'
+import { formatProjectHistory, loadProjectHistory } from '@/lib/tickets/project-history'
+import { analyzeContractTasks, validateContractTaskInput } from '@/lib/contracts/task-plan'
 
 async function requireInternalProjectEditor(projectId: string) {
   const session = await auth()
@@ -67,5 +69,95 @@ export async function checkTaskContractCoverage(projectId: string, taskId: strin
   } catch (error) {
     console.error('[contract] task coverage analysis failed:', error)
     return { ok: false as const, error: error instanceof Error ? error.message : 'Η ανάλυση της σύμβασης απέτυχε.' }
+  }
+}
+
+
+export async function generateContractTaskSuggestions(projectId: string) {
+  try {
+    await requireInternalProjectEditor(projectId)
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        name: true,
+        contract: { select: { extractedText: true } },
+        tasks: { where: { mergedIntoId: null }, select: { title: true }, take: 200 },
+        owner: { select: { name: true, companyName: true } },
+        primaryCompany: { select: { NAME: true } },
+        members: { select: { user: { select: { name: true, companyName: true } } } },
+      },
+    })
+    if (!project?.contract) return { ok: false as const, error: 'Ανέβασε πρώτα τη σύμβαση του έργου.' }
+    const history = await loadProjectHistory(projectId)
+    const tasks = await analyzeContractTasks({
+      contractText: project.contract.extractedText,
+      projectContext: formatProjectHistory(history, project.contract.extractedText),
+      existingTaskTitles: project.tasks.map((task) => task.title),
+      sensitiveNames: [
+        project.name, project.owner.name, project.owner.companyName, project.primaryCompany?.NAME,
+        ...project.members.flatMap((member) => [member.user.name, member.user.companyName]),
+      ].filter((name): name is string => Boolean(name)),
+    })
+    return { ok: true as const, data: tasks }
+  } catch (error) {
+    console.error('[contract] task planning failed:', error)
+    return { ok: false as const, error: error instanceof Error ? error.message : 'Η AI ανάλυση της σύμβασης απέτυχε.' }
+  }
+}
+
+export async function createContractTasks(projectId: string, input: unknown) {
+  let actorId: string
+  try { actorId = await requireInternalProjectEditor(projectId) } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : 'Δεν επιτρέπεται η ενέργεια.' }
+  }
+
+  try {
+    const tasks = validateContractTaskInput(input)
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { workspaceId: true },
+    })
+    if (!project) return { ok: false as const, error: 'Το έργο δεν βρέθηκε.' }
+
+    const tasksCreated = await prisma.$transaction(async (tx) => {
+      const maxOrder = await tx.task.aggregate({ where: { projectId }, _max: { order: true } })
+      let nextOrder = (maxOrder._max.order ?? -1) + 1
+      await tx.task.createMany({
+        data: tasks.map((task) => ({
+          projectId,
+          title: task.title,
+          description: task.description || null,
+          estimatedHours: task.estimatedHours,
+          priority: task.priority,
+          status: 'todo' as const,
+          visibility: 'shared' as const,
+          order: nextOrder++,
+          createdById: actorId,
+          addToCalendar: false,
+          addToTeams: false,
+        })),
+      })
+      await tx.activity.create({
+        data: {
+          workspaceId: project.workspaceId,
+          projectId,
+          actorId,
+          action: 'created',
+          targetType: 'project',
+          metadata: {
+            source: 'contract-analysis',
+            tasksCreated: tasks.length,
+            totalEstimatedHours: tasks.reduce((sum, task) => sum + task.estimatedHours, 0),
+          },
+        },
+      })
+      return tasks.length
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    return { ok: true as const, data: { tasksCreated } }
+  } catch (error) {
+    console.error('[contract] task creation failed:', error)
+    return { ok: false as const, error: error instanceof Error ? error.message : 'Οι εργασίες δεν δημιουργήθηκαν.' }
   }
 }
