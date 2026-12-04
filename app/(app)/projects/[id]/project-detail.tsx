@@ -26,6 +26,7 @@ import type { ProjectMemberOption } from './task-questions-panel';
 import { ProjectAttachments, type ProjectAttachmentInfo } from './project-attachments';
 import { ProjectFiles, type ProjectFileItem } from './project-files';
 import { ProjectQuestionsTab } from './project-questions-tab';
+import { CustomerQuestionsSection, type CustomerQuestionRow } from './customer-questions-section';
 import { ProjectMeetingsTab, type ProjectMeeting } from './project-meetings-tab';
 import { EmailTagBadge } from './email-tag-badge';
 import {
@@ -60,6 +61,8 @@ type ProjectDetailProps = {
   };
   projectMembers: TaskAssigneeOption[];
   questionMembers: ProjectMemberOption[];
+  customerQuestions: CustomerQuestionRow[];
+  projectCustomers: { id: string; name: string | null; email: string }[];
   currentUserId: string;
   isPrivileged: boolean;
   isCustomer?: boolean;
@@ -130,6 +133,8 @@ export function ProjectDetail({
   project,
   projectMembers,
   questionMembers,
+  customerQuestions,
+  projectCustomers,
   currentUserId,
   isPrivileged,
   isCustomer = false,
@@ -379,10 +384,8 @@ export function ProjectDetail({
         <div className="max-w-[1600px] mx-auto flex gap-1 overflow-x-auto" aria-label="Ενότητες έργου">
           {TABS.filter((t) => (!t.privilegedOnly || isPrivileged) && (!t.editorsOnly || canUploadContract) && !(isCustomer && t.hideForCustomer)).map((t) => {
             const active = tab === t.id;
-            const questionsCount = project.tasks.reduce(
-              (sum, task) => sum + task.questions.length,
-              0,
-            );
+            const questionsCount =
+              project.tasks.reduce((sum, task) => sum + task.questions.length, 0) + customerQuestions.length;
             const count =
               t.id === 'files'
                 ? aggregatedFiles.length
@@ -437,6 +440,16 @@ export function ProjectDetail({
             />
             <ProjectFiles files={aggregatedFiles} />
           </div>
+        )}
+        {tab === 'questions' && (
+          <CustomerQuestionsSection
+            projectId={project.id}
+            questions={customerQuestions}
+            customers={projectCustomers}
+            tasks={project.tasks.map((t) => ({ id: t.id, title: t.title }))}
+            currentUserId={currentUserId}
+            isCustomer={isCustomer}
+          />
         )}
         {tab === 'questions' && (
           <ProjectQuestionsTab

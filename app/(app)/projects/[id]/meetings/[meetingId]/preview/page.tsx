@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
-import { MomFullPreview } from './mom-full-preview';
+import { MomFullPreview, type PortalInclude } from './mom-full-preview';
 
 type Decision = { text: string; timestampSec: number; participantEmails: string[] };
 type ActionItem = {
@@ -57,9 +57,20 @@ export default async function MomPreviewPage({
     return true;
   });
 
+  // Already published: start from what the customer sees now, so re-publishing
+  // never re-exposes items that were left out last time.
+  const sharedInclude =
+    meeting.momVisibility === 'shared'
+      ? ((meeting.momSharedInclude as Prisma.JsonValue as PortalInclude | null) ?? null)
+      : null;
+
   return (
     <MomFullPreview
       meetingId={meeting.id}
+      portalSharedAt={
+        meeting.momVisibility === 'shared' ? (meeting.momSharedAt?.toISOString() ?? '') : null
+      }
+      sharedInclude={sharedInclude}
       projectId={projectId}
       meetingSubject={meeting.subject}
       suggestedRecipients={suggestedRecipients}

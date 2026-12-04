@@ -12,6 +12,8 @@ import {
 } from '@/components/portal/task-status';
 import { PortalProjectClient, type PortalTask } from './portal-project-client';
 import { PortalQuestionsBoard } from './portal-questions-board';
+import { CustomerQuestionsSection } from '@/app/(app)/projects/[id]/customer-questions-section';
+import type { CustomerQuestionRow } from '@/lib/customer-questions';
 import { PortalGantt } from './portal-gantt';
 import { PortalTeam, type PortalTeamMember } from './portal-team';
 import { PortalFiles, type PortalFile } from './portal-files';
@@ -44,6 +46,8 @@ export function PortalProjectTabs({
   vault,
   initialTab,
   projectId,
+  currentUserId,
+  customerQuestions,
   projectName,
   projectCode,
   statusLabel,
@@ -57,6 +61,8 @@ export function PortalProjectTabs({
   vault: ReactNode;
   initialTab: Tab;
   projectId: string;
+  currentUserId: string;
+  customerQuestions: CustomerQuestionRow[];
   projectName: string;
   projectCode: string | null;
   statusLabel: string;
@@ -71,10 +77,16 @@ export function PortalProjectTabs({
 
   const inProgress = tasks.filter((t) => toPortalState(t.status) === 'inProgress');
   const inReview = tasks.filter((t) => toPortalState(t.status) === 'inReview');
-  const openQuestions = tasks.flatMap((t) =>
-    t.questions.filter((q) => !q.answer).map((q) => ({ q, task: t })),
-  );
-  const questionCount = tasks.reduce((sum, task) => sum + task.questions.length, 0);
+  const openQuestions = [
+    ...customerQuestions
+      .filter((q) => !q.answeredAt && q.askedToId === currentUserId)
+      .map((q) => ({ id: q.id, question: q.question, context: 'Ερώτημα για το έργο' })),
+    ...tasks.flatMap((t) =>
+      t.questions.filter((q) => !q.answer).map((q) => ({ id: q.id, question: q.question, context: t.title })),
+    ),
+  ];
+  const questionCount =
+    tasks.reduce((sum, task) => sum + task.questions.length, 0) + customerQuestions.length;
 
   // Πρόοδος: momentum τελευταίων 7 ημερών + εκκρεμείς ληξιπρόθεσμες. Αυτά απαντούν
   // το «προχωράει;» χωρίς να διαβάζει ο πελάτης τη λίστα.
@@ -214,14 +226,14 @@ export function PortalProjectTabs({
                   Χρειαζόμαστε την απάντησή σας
                 </h2>
                 <div className="mt-2 space-y-2">
-                  {openQuestions.slice(0, 4).map(({ q, task }) => (
+                  {openQuestions.slice(0, 4).map((q) => (
                     <button
                       key={q.id}
                       type="button"
                       onClick={() => setTab('questions')}
                       className="block w-full rounded-lg bg-white/70 px-3 py-2 text-left transition-colors hover:bg-white"
                     >
-                      <p className="text-[11px] text-fluent-neutral-60">{task.title}</p>
+                      <p className="text-[11px] text-fluent-neutral-60">{q.context}</p>
                       <p className="mt-0.5 line-clamp-2 text-sm text-fluent-neutral-90">{q.question}</p>
                     </button>
                   ))}
@@ -256,6 +268,16 @@ export function PortalProjectTabs({
           </div>
         )}
 
+        {tab === 'questions' && (
+          <CustomerQuestionsSection
+            projectId={projectId}
+            questions={customerQuestions}
+            customers={[]}
+            tasks={[]}
+            currentUserId={currentUserId}
+            isCustomer
+          />
+        )}
         {tab === 'questions' && <PortalQuestionsBoard tasks={tasks} />}
         {tab === 'tasks' && <PortalProjectClient tasks={tasks} />}
         {tab === 'gantt' && (

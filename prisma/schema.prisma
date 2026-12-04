@@ -217,51 +217,53 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relations
-  company                  Company?                 @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  contact                  Contact?                 @relation("ContactUser")
-  ownedWorkspaces          Workspace[]              @relation("WorkspaceOwner")
-  ownedProjects            Project[]                @relation("ProjectOwner")
-  approverProjects         Project[]                @relation("ProjectApprover")
-  projectMemberships       ProjectMember[]
-  assignedTasks            TaskAssignee[]
-  requestedTasks           TaskRequester[]
-  watchedTasks             TaskWatcher[]
-  createdTasks             Task[]                   @relation("TaskCreator")
-  activeAITasks            Task[]                   @relation("ActiveAITasks")
-  aiResolutions            TaskResolution[]         @relation("AIResolutionAgent")
-  reviewedResolutions      TaskResolution[]         @relation("ResolutionReviewer")
-  comments                 Comment[]
-  attachments              Attachment[]
-  activities               Activity[]
-  notifications            Notification[]
-  accounts                 Account[]
-  sessions                 Session[]
-  mentionedInComments      CommentMention[]
-  departments              UserDepartment[]
-  questionsAsked           TaskQuestion[]           @relation("QuestionAsker")
-  questionsAddressed       TaskQuestion[]           @relation("QuestionAskee")
-  taskQuestionFiles        TaskQuestionAttachment[]
-  taskTemplates            TaskTemplate[]           @relation("TaskTemplateCreator")
-  organizedMeetings        MeetingNote[]            @relation("MeetingOrganizer")
-  createdCostLines         ProjectCostLine[]        @relation("CostLineCreator")
-  proposalAnalyses         ProposalAnalysis[]       @relation("ProposalAnalysisCreator")
-  createdRequirements      ProjectRequirement[]     @relation("RequirementCreator")
-  proposalItems            ProposalItem[]           @relation("ProposalItemAssignee")
-  mailConnection           UserMailConnection?
-  emailMessages            EmailMessage[]           @relation("EmailMessageUser")
-  createdMergeProposals    TaskMergeProposal[]      @relation("MergeProposalCreator")
-  reviewedMergeProposals   TaskMergeProposal[]      @relation("MergeProposalReviewer")
-  vaultSecretsCreated      VaultSecret[]            @relation("VaultSecretCreator")
-  vaultSecretsUpdated      VaultSecret[]            @relation("VaultSecretUpdater")
-  vaultOtpChallenges       VaultOtpChallenge[]
-  vaultAuditEvents         VaultAuditLog[]
-  vaultSecretShares        VaultSecretShare[]       @relation("VaultSecretShareUser")
-  vaultSecretSharesGranted VaultSecretShare[]       @relation("VaultSecretShareGranter")
-  vaultRequestsCreated     VaultRequest[]           @relation("VaultRequestRequester")
-  vaultRequestsProvided    VaultRequest[]           @relation("VaultRequestProvider")
-  vaultRequestMessages     VaultRequestMessage[]
-  uploadedContracts        ProjectContract[]        @relation("ContractUploader")
-  contractChecks           TaskContractCheck[]      @relation("ContractChecker")
+  company                    Company?                 @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact                    Contact?                 @relation("ContactUser")
+  ownedWorkspaces            Workspace[]              @relation("WorkspaceOwner")
+  ownedProjects              Project[]                @relation("ProjectOwner")
+  approverProjects           Project[]                @relation("ProjectApprover")
+  projectMemberships         ProjectMember[]
+  assignedTasks              TaskAssignee[]
+  requestedTasks             TaskRequester[]
+  watchedTasks               TaskWatcher[]
+  createdTasks               Task[]                   @relation("TaskCreator")
+  activeAITasks              Task[]                   @relation("ActiveAITasks")
+  aiResolutions              TaskResolution[]         @relation("AIResolutionAgent")
+  reviewedResolutions        TaskResolution[]         @relation("ResolutionReviewer")
+  comments                   Comment[]
+  attachments                Attachment[]
+  activities                 Activity[]
+  notifications              Notification[]
+  accounts                   Account[]
+  sessions                   Session[]
+  mentionedInComments        CommentMention[]
+  departments                UserDepartment[]
+  questionsAsked             TaskQuestion[]           @relation("QuestionAsker")
+  questionsAddressed         TaskQuestion[]           @relation("QuestionAskee")
+  customerQuestionsAsked     CustomerQuestion[]       @relation("CustomerQuestionAsker")
+  customerQuestionsAddressed CustomerQuestion[]       @relation("CustomerQuestionAskee")
+  taskQuestionFiles          TaskQuestionAttachment[]
+  taskTemplates              TaskTemplate[]           @relation("TaskTemplateCreator")
+  organizedMeetings          MeetingNote[]            @relation("MeetingOrganizer")
+  createdCostLines           ProjectCostLine[]        @relation("CostLineCreator")
+  proposalAnalyses           ProposalAnalysis[]       @relation("ProposalAnalysisCreator")
+  createdRequirements        ProjectRequirement[]     @relation("RequirementCreator")
+  proposalItems              ProposalItem[]           @relation("ProposalItemAssignee")
+  mailConnection             UserMailConnection?
+  emailMessages              EmailMessage[]           @relation("EmailMessageUser")
+  createdMergeProposals      TaskMergeProposal[]      @relation("MergeProposalCreator")
+  reviewedMergeProposals     TaskMergeProposal[]      @relation("MergeProposalReviewer")
+  vaultSecretsCreated        VaultSecret[]            @relation("VaultSecretCreator")
+  vaultSecretsUpdated        VaultSecret[]            @relation("VaultSecretUpdater")
+  vaultOtpChallenges         VaultOtpChallenge[]
+  vaultAuditEvents           VaultAuditLog[]
+  vaultSecretShares          VaultSecretShare[]       @relation("VaultSecretShareUser")
+  vaultSecretSharesGranted   VaultSecretShare[]       @relation("VaultSecretShareGranter")
+  vaultRequestsCreated       VaultRequest[]           @relation("VaultRequestRequester")
+  vaultRequestsProvided      VaultRequest[]           @relation("VaultRequestProvider")
+  vaultRequestMessages       VaultRequestMessage[]
+  uploadedContracts          ProjectContract[]        @relation("ContractUploader")
+  contractChecks             TaskContractCheck[]      @relation("ContractChecker")
 
   @@index([email])
   @@index([role])
@@ -532,6 +534,8 @@ model Project {
   vaultRequests    VaultRequest[]
   contract         ProjectContract?
 
+  customerQuestions CustomerQuestion[]
+
   @@index([workspaceId])
   @@index([ownerId])
   @@index([approverId])
@@ -670,6 +674,8 @@ model Task {
   mergeProposalsAsPrimary TaskMergeProposal[]
   contractChecks          TaskContractCheck[]
   vaultRequest            VaultRequest?
+
+  customerQuestions CustomerQuestion[]
 
   @@index([mergedIntoId])
   @@index([projectId, visibility])
@@ -1292,11 +1298,12 @@ model MeetingNote {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  organizer      User              @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
-  generatedTasks Task[]            @relation("MeetingGeneratedTask")
-  momDeliveries  MomDelivery[]
-  attendees      MeetingAttendee[]
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organizer         User               @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  generatedTasks    Task[]             @relation("MeetingGeneratedTask")
+  momDeliveries     MomDelivery[]
+  attendees         MeetingAttendee[]
+  customerQuestions CustomerQuestion[]
 
   @@index([projectId])
   @@index([organizerId])
@@ -1642,11 +1649,11 @@ model TicketSource {
 }
 
 model Ticket {
-  id            String        @id @default(cuid())
-  code          String        @unique // TKT-YYYY-NNNN
-  sourceId      String
-  reporterEmail String
-  reporterName  String?
+  id              String        @id @default(cuid())
+  code            String        @unique // TKT-YYYY-NNNN
+  sourceId        String
+  reporterEmail   String
+  reporterName    String?
   originUrl       String        @db.Text
   // The project screen from which an authenticated portal user opened the ticket.
   // Separate from taskId: it exists before triage/conversion and drives history analysis.
@@ -1655,9 +1662,9 @@ model Ticket {
   body            String        @db.Text // original user text, never overwritten
   status          TicketStatus  @default(new)
   // Reporter-declared priority; kept separate from the LLM triage output.
-  priority      TaskPriority?
+  priority        TaskPriority?
   // Unguessable token for the public status page /t/{token} and email links
-  publicToken   String        @unique @default(cuid())
+  publicToken     String        @unique @default(cuid())
 
   // ─── LLM triage output ─────────────────────────────────────────────
   aiTitle               String?
@@ -1766,16 +1773,16 @@ model TicketAttachment {
 }
 
 model TicketMessage {
-  id        String   @id @default(cuid())
-  ticketId  String
+  id               String   @id @default(cuid())
+  ticketId         String
   // 'outbound' = ομάδα → πελάτης, 'inbound' = πελάτης → ομάδα
-  direction String
-  body      String   @db.Text
-  authorId  String?
+  direction        String
+  body             String   @db.Text
+  authorId         String?
   // RFC 5322 Message-Id της απάντησης που ήρθε με email από το shared mailbox.
   // Μοναδικό: είναι το κλειδί idempotency του ingest (ίδιο μοτίβο με EmailMessage).
-  inboundMessageId String? @unique
-  createdAt DateTime @default(now())
+  inboundMessageId String?  @unique
+  createdAt        DateTime @default(now())
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
@@ -2019,4 +2026,37 @@ model TaskMergeProposal {
   @@index([createdById])
   @@index([reviewedById])
   @@index([createdAt])
+}
+
+/// Ερώτημα της ομάδας προς χρήστη του portal του πελάτη, σε επίπεδο έργου (χωρίς
+/// υποχρεωτικό task). Η απάντηση μπορεί μετά να γίνει task ή να συνδεθεί με task.
+model CustomerQuestion {
+  id             String    @id @default(cuid())
+  projectId      String
+  askedById      String
+  /// Χρήστης portal της εταιρίας-πελάτη του έργου.
+  askedToId      String
+  question       String    @db.Text
+  answer         String?   @db.Text
+  answeredAt     DateTime?
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime?
+  /// Η σύσκεψη από όπου προέκυψε, αν προέκυψε από action item.
+  meetingNoteId  String?
+  /// Το task που δημιουργήθηκε από την απάντηση ή με το οποίο συνδέθηκε.
+  taskId         String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  askedBy     User         @relation("CustomerQuestionAsker", fields: [askedById], references: [id], onDelete: Cascade)
+  askedTo     User         @relation("CustomerQuestionAskee", fields: [askedToId], references: [id], onDelete: Cascade)
+  meetingNote MeetingNote? @relation(fields: [meetingNoteId], references: [id], onDelete: SetNull)
+  task        Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, answeredAt])
+  @@index([askedToId, answeredAt])
+  @@index([askedById])
+  @@index([meetingNoteId])
+  @@index([taskId])
 }

@@ -18,6 +18,19 @@ type Insights = {
   openQuestions: Array<{ question: string }>;
 };
 
+export type PortalInclude = {
+  summary?: boolean;
+  decisionIndexes?: number[];
+  actionItemIndexes?: number[];
+  riskIndexes?: number[];
+  openQuestionIndexes?: number[];
+};
+
+/** Checkbox state for one section: everything on, or exactly what was published. */
+function initialKept(count: number, shared: number[] | undefined): boolean[] {
+  return Array.from({ length: count }, (_, i) => (shared ? shared.includes(i) : true));
+}
+
 /**
  * Interactive full-page MoM preview. Every item has a checkbox; only checked
  * items get sent. Right side renders the live HTML preview via iframe (the
@@ -29,24 +42,42 @@ export function MomFullPreview({
   meetingSubject,
   suggestedRecipients,
   insights,
+  portalSharedAt: initialPortalSharedAt,
+  sharedInclude,
 }: {
   meetingId: string;
+  /** ISO date when published to the customer portal ('' if unknown), null when not published. */
+  portalSharedAt: string | null;
+  sharedInclude: PortalInclude | null;
   projectId: string;
   meetingSubject: string;
   suggestedRecipients: Recipient[];
   insights: Insights;
 }) {
-  const [includeSummary, setIncludeSummary] = useState<boolean>(Boolean(insights.summary));
-  const [keptDecisions, setKeptDecisions] = useState<boolean[]>(
-    insights.decisions.map(() => true),
+  const [includeSummary, setIncludeSummary] = useState<boolean>(
+    Boolean(insights.summary) && sharedInclude?.summary !== false,
   );
-  const [keptActions, setKeptActions] = useState<boolean[]>(
-    insights.actionItems.map(() => true),
+  const [keptDecisions, setKeptDecisions] = useState<boolean[]>(() =>
+    initialKept(insights.decisions.length, sharedInclude?.decisionIndexes),
   );
-  const [keptRisks, setKeptRisks] = useState<boolean[]>(insights.risks.map(() => true));
-  const [keptQuestions, setKeptQuestions] = useState<boolean[]>(
-    insights.openQuestions.map(() => true),
+  const [keptActions, setKeptActions] = useState<boolean[]>(() =>
+    initialKept(insights.actionItems.length, sharedInclude?.actionItemIndexes),
   );
+  const [keptRisks, setKeptRisks] = useState<boolean[]>(() =>
+    initialKept(insights.risks.length, sharedInclude?.riskIndexes),
+  );
+  const [keptQuestions, setKeptQuestions] = useState<boolean[]>(() =>
+    initialKept(insights.openQuestions.length, sharedInclude?.openQuestionIndexes),
+  );
+
+  const [portalSharedAt, setPortalSharedAt] = useState(initialPortalSharedAt);
+  // Risks often concern the customer itself, so the portal leaves them out
+  // unless asked, same default as the publish dialog on the meeting page.
+  const [publishRisks, setPublishRisks] = useState(
+    Boolean(sharedInclude?.riskIndexes?.length),
+  );
+  const [publishing, setPublishing] = useState(false);
+  const [portalError, setPortalError] = useState<string | null>(null);
 
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [extraEmails, setExtraEmails] = useState('');
@@ -120,6 +151,56 @@ export function MomFullPreview({
       setBusy(false);
     }
   }
+
+  async function publishToPortal() {
+    setPortalError(null);
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/meetings/${meetingId}/publish-portal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          include: { ...include, riskIndexes: publishRisks ? include.riskIndexes : [] },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPortalError(data.error ?? `HTTP ${res.status}`);
+        return;
+      }
+      setPortalSharedAt(new Date().toISOString());
+    } catch (err) {
+      setPortalError(err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function withdrawFromPortal() {
+    setPortalError(null);
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/meetings/${meetingId}/publish-portal`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setPortalError(data.error ?? `HTTP ${res.status}`);
+        return;
+      }
+      setPortalSharedAt(null);
+    } catch (err) {
+      setPortalError(err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const portalShared = portalSharedAt !== null;
+  const portalCount =
+    (include.summary ? 1 : 0) +
+    include.decisionIndexes.length +
+    include.actionItemIndexes.length +
+    (publishRisks ? include.riskIndexes.length : 0) +
+    include.openQuestionIndexes.length;
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-6">
@@ -259,6 +340,72 @@ export function MomFullPreview({
           >
             {busy ? 'Αποστολή…' : 'Αποστολή με αυτή την επιλογή'}
           </button>
+
+          {/* Portal = ΟΛΗ η εταιρία του πελάτη, μόνιμα· το email πάει μόνο στους παραλήπτες. */}
+          <section
+            aria-labelledby="portal-heading"
+            className={`rounded border p-3 text-sm ${
+              portalShared ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="portal-heading" className="font-semibold text-gray-900">
+                Πρόσβαση πελάτη στο portal
+              </h2>
+              <span
+                className={`text-xs font-medium ${portalShared ? 'text-emerald-800' : 'text-gray-500'}`}
+              >
+                {portalShared ? '● Δημοσιευμένο' : '○ Δεν είναι δημοσιευμένο'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-gray-600">
+              {portalShared
+                ? `Ο πελάτης βλέπει τα σημεία που δημοσιεύτηκαν${
+                    portalSharedAt
+                      ? ` στις ${new Intl.DateTimeFormat('el-GR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(portalSharedAt))}`
+                      : ''
+                  }. Άλλαξε τα τσεκ και ενημέρωσε για να αλλάξει τι βλέπει.`
+                : 'Τα τσεκαρισμένα σημεία γίνονται ορατά σε όλους τους χρήστες της εταιρείας του πελάτη στο portal, μέχρι να τα αποσύρεις.'}
+            </p>
+            {insights.risks.length > 0 && (
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={publishRisks}
+                  onChange={() => setPublishRisks((v) => !v)}
+                  disabled={publishing}
+                />
+                Να φαίνονται και τα ρίσκα στον πελάτη
+              </label>
+            )}
+            {portalError && (
+              <div role="alert" className="mt-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700">
+                {portalError}
+              </div>
+            )}
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={publishToPortal}
+                disabled={publishing || portalCount === 0}
+                className="flex-1 rounded border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:border-gray-200 disabled:bg-gray-300"
+              >
+                {publishing
+                  ? 'Αποθήκευση…'
+                  : `${portalShared ? 'Ενημέρωση portal' : 'Δημοσίευση στο portal'} (${portalCount} σημεία)`}
+              </button>
+              {portalShared && (
+                <button
+                  type="button"
+                  onClick={withdrawFromPortal}
+                  disabled={publishing}
+                  className="rounded border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  Απόσυρση
+                </button>
+              )}
+            </div>
+          </section>
         </div>
 
         {/* ───────── RIGHT: live preview iframe ───────── */}

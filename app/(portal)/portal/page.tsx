@@ -83,7 +83,16 @@ export default async function PortalHome() {
         task: taskVisibilityFilter('customer'),
       },
       select: { task: { select: { projectId: true } } },
-    }),
+    }).then(async (taskQs) => [
+      ...taskQs.map((q) => q.task.projectId),
+      // Ερωτήματα επιπέδου έργου (π.χ. από σύσκεψη) προς χρήστες της εταιρίας.
+      ...(
+        await prisma.customerQuestion.findMany({
+          where: { askedToId: { in: scope.userIds }, answeredAt: null, projectId: { in: scope.projectIds } },
+          select: { projectId: true },
+        })
+      ).map((q) => q.projectId),
+    ]),
     listMilestones(scope, { horizonDays: 30 }),
     // Η «Πρόσφατη δραστηριότητα» ΕΙΝΑΙ η ροή ειδοποιήσεων. Δεν διαβάζει
     // Task/Attachment/Comment: ο έλεγχος ορατότητας έγινε μία φορά, στην εκπομπή
@@ -98,11 +107,8 @@ export default async function PortalHome() {
   ]);
 
   const questionsByProject = new Map<string, number>();
-  for (const q of pendingQuestions) {
-    questionsByProject.set(
-      q.task.projectId,
-      (questionsByProject.get(q.task.projectId) ?? 0) + 1,
-    );
+  for (const projectId of pendingQuestions) {
+    questionsByProject.set(projectId, (questionsByProject.get(projectId) ?? 0) + 1);
   }
 
   // Συγκεντρωτικά για τα stat tiles: μία μέτρηση σε όλα τα ενεργά έργα.
@@ -179,8 +185,8 @@ export default async function PortalHome() {
                 </svg>
                 <span className="flex-1 text-sm text-fluent-neutral-90">
                   <strong className="font-semibold">{pendingQuestions.length}</strong>{' '}
-                  {pendingQuestions.length === 1 ? 'ερώτηση' : 'ερωτήσεις'} από την ομάδα, μέσα
-                  στις εργασίες των έργων σας
+                  {pendingQuestions.length === 1 ? 'ερώτηση' : 'ερωτήσεις'} από την ομάδα για τα
+                  έργα σας
                 </span>
               </div>
             )}

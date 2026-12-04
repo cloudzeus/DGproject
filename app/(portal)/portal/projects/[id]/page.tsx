@@ -9,6 +9,7 @@ import { listSharedFiles } from '@/lib/portal/files';
 import { listVisibleVault, listVaultShareRecipients, listProjectVaultRequests } from '@/lib/vault-data';
 import { ProjectVaultTab } from '@/app/(app)/projects/[id]/project-vault-tab';
 import { PortalProjectTabs } from './portal-project-tabs';
+import { loadCustomerQuestions } from '@/lib/customer-questions';
 
 export const dynamic = 'force-dynamic';
 
@@ -148,6 +149,8 @@ export default async function PortalProject({ params, searchParams }: {
         />
       }
       projectId={project.id}
+      currentUserId={session.user.id}
+      customerQuestions={await loadCustomerQuestions(project.id, scope.companyId)}
       projectName={project.name}
       projectCode={project.projectCode}
       statusLabel={PROJECT_STATUS_LABEL[project.status] ?? project.status}

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { ProjectDetail } from './project-detail';
+import { listProjectCustomers, loadCustomerQuestions } from '@/lib/customer-questions';
 import { MembersManager } from './members-manager';
 import { ApproverSelector } from './approver-selector';
 import { ProjectActionsBar } from './project-actions-bar';
@@ -925,10 +926,25 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       kind: i.kind,
     }));
 
+  // Ερωτήματα προς τον πελάτη: ο πελάτης βλέπει μόνο όσα πήγαν σε χρήστες της εταιρίας του.
+  const viewerCompanyId = isCustomer
+    ? (await prisma.user.findUnique({ where: { id: sessionUserId }, select: { companyId: true } }))?.companyId ?? null
+    : null;
+  const [customerQuestions, projectCustomers] = await Promise.all([
+    isCustomer
+      ? viewerCompanyId
+        ? loadCustomerQuestions(project.id, viewerCompanyId)
+        : Promise.resolve([])
+      : loadCustomerQuestions(project.id),
+    isCustomer ? Promise.resolve([]) : listProjectCustomers(project.id),
+  ]);
+
   return (
     <>
       <ProjectDetail
         project={normalizedWithTracking}
+        customerQuestions={customerQuestions}
+        projectCustomers={projectCustomers}
         projectMembers={projectMemberOptions}
         questionMembers={questionMembers}
         currentUserId={currentUserId}
