@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { getTenantInfo, listTenantUsers } from './microsoft-graph';
+import { describeGraphError, getTenantInfo, listTenantUsers } from './microsoft-graph';
 
 function configureGraph(t: TestContext) {
   const keys = [
@@ -105,4 +105,15 @@ test('Directory exposes both company domains and excludes other-domain or disabl
 
   const users = await listTenantUsers();
   assert.deepEqual(users.map((user) => user.email), ['person@dgsmart.gr', 'person@dgsoft.gr']);
+});
+
+test('describeGraphError explains the tenant transcript block and an unknown organizer', () => {
+  const blocked = describeGraphError(
+    'Graph getAllTranscripts failed (403): {"error":{"code":"Forbidden","message":"Graph API access to transcripts is disabled for this tenant."}}',
+    'a@dgsmart.gr',
+  );
+  assert.match(blocked, /Transcript API access/);
+  const missing = describeGraphError('Graph user lookup failed (404): {}', 'a@i4ria.com');
+  assert.match(missing, /a@i4ria\.com δεν υπάρχει/);
+  assert.match(describeGraphError('boom', 'x'), /boom/);
 });

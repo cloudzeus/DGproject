@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import {
+  describeGraphError,
   getOnlineMeetingById,
   listAllRecordings,
   listAllTranscripts,
@@ -91,20 +92,22 @@ export async function GET(req: NextRequest) {
         recordings: meetings.filter((m) => m.hasRecording).length,
       },
       policyWarning: null,
+      graphWarning: null,
     });
   }
 
   try {
-    // Fetch transcripts + recordings in parallel
+    // Fetch transcripts + recordings in parallel. A failure must not hide the
+    // other list, but its cause is shown to the user instead of an empty page.
+    let graphWarning: string | null = null;
+    const onGraphError = (label: string) => (err: Error) => {
+      console.warn(`[teams-meetings] ${label} failed:`, err.message);
+      graphWarning ??= describeGraphError(err.message, organizer);
+      return [];
+    };
     const [transcripts, recordings] = await Promise.all([
-      listAllTranscripts(organizer, start, end).catch((err) => {
-        console.warn('[teams-meetings] listAllTranscripts failed:', err.message);
-        return [];
-      }),
-      listAllRecordings(organizer, start, end).catch((err) => {
-        console.warn('[teams-meetings] listAllRecordings failed:', err.message);
-        return [];
-      }),
+      listAllTranscripts(organizer, start, end).catch(onGraphError('listAllTranscripts')),
+      listAllRecordings(organizer, start, end).catch(onGraphError('listAllRecordings')),
     ]);
 
     // Group both into a map keyed by meetingId so each meeting shows once.
@@ -189,6 +192,7 @@ export async function GET(req: NextRequest) {
       range: { start: start.toISOString(), end: end.toISOString() },
       counts: { total: result.length, transcripts: transcripts.length, recordings: recordings.length },
       policyWarning,
+      graphWarning,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

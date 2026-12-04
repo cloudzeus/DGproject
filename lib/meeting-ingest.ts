@@ -22,8 +22,14 @@ async function ingestOrganizer(
   let upserted = 0;
   try {
     const [transcripts, recordings] = await Promise.all([
-      listAllTranscripts(organizerEmail, start, end).catch(() => []),
-      listAllRecordings(organizerEmail, start, end).catch(() => []),
+      listAllTranscripts(organizerEmail, start, end).catch((err: Error) => {
+        console.warn(`[meeting-ingest] listAllTranscripts(${organizerEmail}) failed:`, err.message);
+        return [];
+      }),
+      listAllRecordings(organizerEmail, start, end).catch((err: Error) => {
+        console.warn(`[meeting-ingest] listAllRecordings(${organizerEmail}) failed:`, err.message);
+        return [];
+      }),
     ]);
 
     type Agg = {

@@ -982,3 +982,14 @@ export async function getOnlineMeetingById(
     endDateTime: m.endDateTime ?? null,
   };
 }
+
+/** Turns a Graph error into a plain Greek explanation of what to fix. */
+export function describeGraphError(message: string, organizer: string): string {
+  if (message.includes('user lookup failed (404)')) {
+    return `Ο λογαριασμός ${organizer} δεν υπάρχει στο Microsoft 365 της εταιρείας. Γράψε στο πεδίο οργανωτή το email σου στο Microsoft 365 (π.χ. @dgsmart.gr).`;
+  }
+  if (message.includes('GraphAccessToTranscriptsDisabled') || message.includes('transcripts is disabled')) {
+    return 'Η πρόσβαση στα transcripts είναι κλειστή για την εταιρεία, οπότε η αποδελτίωση δεν μπορεί να γίνει. Ένας admin πρέπει να ανοίξει στο Teams admin center: Meetings → Meeting settings → Transcript API access → Microsoft Graph access. Η αλλαγή θέλει έως μερικές ώρες για να ισχύσει.';
+  }
+  return `Το Microsoft Graph επέστρεψε σφάλμα, οπότε η λίστα μπορεί να είναι ελλιπής: ${message.slice(0, 300)}`;
+}

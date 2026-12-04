@@ -33,6 +33,7 @@ type ApiResponse = {
   range: { start: string; end: string };
   counts: { total: number; transcripts: number; recordings: number };
   policyWarning?: string | null;
+  graphWarning?: string | null;
 };
 
 export function TeamsMeetingsBrowser({
@@ -276,6 +277,13 @@ Grant-CsApplicationAccessPolicy \`
           <p className="mt-2 text-[11px] text-amber-700">
             Η εφαρμογή του policy παίρνει 30-60 λεπτά να propagateθεί.
           </p>
+        </div>
+      )}
+
+      {data?.graphWarning && (
+        <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-4 text-sm">
+          <div className="font-semibold text-amber-900">⚠ Η αποδελτίωση δεν είναι διαθέσιμη</div>
+          <p className="mt-1 text-amber-800">{data.graphWarning}</p>
         </div>
       )}
 
