@@ -1,6 +1,12 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeGraphError, getTenantInfo, listTenantUsers } from './microsoft-graph';
+import {
+  describeGraphError,
+  getMeetingTranscriptVtt,
+  getTenantInfo,
+  listTenantUsers,
+  parseVtt,
+} from './microsoft-graph';
 
 function configureGraph(t: TestContext) {
   const keys = [
@@ -116,4 +122,35 @@ test('describeGraphError explains the tenant transcript block and an unknown org
   const missing = describeGraphError('Graph user lookup failed (404): {}', 'a@i4ria.com');
   assert.match(missing, /a@i4ria\.com δεν υπάρχει/);
   assert.match(describeGraphError('boom', 'x'), /boom/);
+});
+
+test('getMeetingTranscriptVtt falls back to plain text when speaker attribution is off', async (t) => {
+  configureGraph(t);
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  const calls: Array<{ url: string; accept?: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const accept = (init?.headers as Record<string, string> | undefined)?.Accept;
+    calls.push({ url, accept });
+    if (url.includes('login.microsoftonline.com')) {
+      return Response.json({ access_token: 'token', expires_in: 3600 });
+    }
+    if (url.endsWith('$format=text/vtt')) {
+      return Response.json(
+        { error: { code: 'Forbidden', innerError: { code: 'SpeakerAttributionNotAllowed' } } },
+        { status: 403 },
+      );
+    }
+    return new Response('00:00:03.273 --> 00:00:04.793\nΚαλημέρα.\n');
+  }) as typeof fetch;
+
+  const text = await getMeetingTranscriptVtt('organizer-id', 'meeting-id', 'transcript-id');
+
+  assert.equal(calls.at(-1)?.accept, 'application/vnd.microsoft.graph.transcript+text');
+  assert.deepEqual(parseVtt(text), [
+    { speaker: 'Unknown', startSec: 3.273, endSec: 4.793, text: 'Καλημέρα.' },
+  ]);
 });

@@ -630,14 +630,26 @@ export async function getMeetingTranscriptVtt(
 ): Promise<string> {
   const organizerId = organizer.includes('@') ? await getUserObjectId(organizer) : organizer;
   const token = await getAppToken();
-  const url = `${GRAPH}/users/${organizerId}/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts/${encodeURIComponent(transcriptId)}/content?$format=text/vtt`;
-  const res = await fetch(url, {
+  const contentUrl = `${GRAPH}/users/${organizerId}/onlineMeetings/${encodeURIComponent(meetingId)}/transcripts/${encodeURIComponent(transcriptId)}/content`;
+  let res = await fetch(`${contentUrl}?$format=text/vtt`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   });
+  let errorText = res.ok ? '' : await res.text().catch(() => '');
+  // Tenants with speaker attribution off refuse text/vtt. The plain-text format
+  // has the same cues without <v speaker> tags; parseVtt labels them "Unknown".
+  if (res.status === 403 && errorText.includes('SpeakerAttributionNotAllowed')) {
+    res = await fetch(contentUrl, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.microsoft.graph.transcript+text',
+      },
+      cache: 'no-store',
+    });
+    errorText = res.ok ? '' : await res.text().catch(() => '');
+  }
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new GraphError(`Graph getTranscriptContent failed (${res.status}): ${text}`, res.status);
+    throw new GraphError(`Graph getTranscriptContent failed (${res.status}): ${errorText}`, res.status);
   }
   return await res.text();
 }
