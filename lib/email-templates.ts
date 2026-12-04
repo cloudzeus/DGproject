@@ -97,6 +97,45 @@ export function priorityPill(priority: string): string {
   return pill(priorityLabel(priority), { color: 'white', bg: priorityColor(priority), bold: true });
 }
 
+/**
+ * Το πλαίσιο «απάντησε εδώ» που κλείνει κάθε email του έργου: ποιος το έστειλε,
+ * γιατί αξίζει να απαντήσεις στο ίδιο email, και ο κωδικός δρομολόγησης σε
+ * μονόχωρη γραμματοσειρά ώστε να επιβιώνει στο θέμα της απάντησης.
+ *
+ * Table wrapper γιατί το Outlook (Word engine) αγνοεί background/padding σε div·
+ * το border-radius απλώς εκπίπτει σε γωνίες εκεί.
+ */
+export function replyRouteBox({
+  tag,
+  senderName,
+}: {
+  tag?: string | null;
+  senderName?: string | null;
+}): string {
+  const sender = senderName
+    ? `<div style="font-size:12px;color:${BRAND.textSoft};margin:0 0 10px;">Στάλθηκε από <strong style="color:${BRAND.text};">${escapeHtml(senderName)}</strong></div>`
+    : '';
+  const tagRow = tag
+    ? `
+          <div style="margin-top:12px;">
+            <span style="display:inline-block;background:${BRAND.card};border:1px solid #C3E0F7;border-radius:6px;padding:7px 11px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:${BRAND.primaryDark};">${escapeHtml(tag)}</span>
+          </div>
+          <div style="font-size:11px;color:${BRAND.textSoft};margin-top:8px;line-height:1.5;">Ο κωδικός δρομολόγησης. Αφήστε τον στο θέμα της απάντησής σας — χωρίς αυτόν η απάντηση δεν βρίσκει μόνη της τον δρόμο της.</div>`
+    : '';
+
+  return `
+    ${sender}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">
+      <tr>
+        <td style="background:${BRAND.infoBg};border:1px solid #C3E0F7;border-radius:10px;padding:14px 16px;">
+          <div style="font-size:13px;font-weight:600;color:${BRAND.primaryDark};margin:0 0 4px;">Απαντήστε απευθείας σε αυτό το email</div>
+          <div style="font-size:13px;color:${BRAND.text};line-height:1.55;">Η απάντησή σας καταχωρίζεται αυτόματα στη σχετική εργασία του έργου και τη βλέπει η ομάδα μας. Δεν χρειάζεται σύνδεση ούτε νέο αίτημα.</div>
+          ${tagRow}
+        </td>
+      </tr>
+    </table>`;
+}
+
 export function metaTable(rows: Array<{ label: string; value: string }>): string {
   if (rows.length === 0) return '';
   const cells = rows

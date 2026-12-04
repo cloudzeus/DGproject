@@ -5,7 +5,15 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { computeInProgressTimerUpdate } from '@/lib/task-in-progress-timer';
-import { notifyTaskStatusChange } from '@/lib/notifications';
+import { createNotifications, notifyTaskStatusChange } from '@/lib/notifications';
+import {
+  defaultFriendlyReminderMessage,
+  friendlyReminderNotification,
+  friendlyReminderSubject,
+  parseFriendlyReminderKind,
+  selectFriendlyReminderRecipients,
+  type FriendlyReminderKind,
+} from '@/lib/reminders/policy';
 import { canApprove, isApprovalGatedTransition } from '@/lib/approval';
 import { parseBillableHours } from '@/lib/task-lifecycle';
 import { isDualConfirmedVaultRequest } from '@/lib/vault-request-policy';
@@ -150,23 +158,36 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export async function sendTaskReminder(taskId: string, customMessage?: string) {
+export async function sendTaskReminder(
+  taskId: string,
+  customMessage?: string,
+  kindInput?: FriendlyReminderKind,
+) {
   const session = await auth();
   if (!session?.user?.id) return { ok: false, error: 'Unauthorized' };
-  if (session.user.role === 'viewer') return { ok: false, error: 'Forbidden' };
+  // Server Actions are directly callable: never rely on the button being hidden.
+  if (session.user.userType !== 'employee' || session.user.role === 'viewer') {
+    return { ok: false, error: 'Το friendly reminder διατίθεται μόνο σε υπαλλήλους.' };
+  }
+
+  const kind = parseFriendlyReminderKind(kindInput);
+  if (!kind) return { ok: false, error: 'Μη έγκυρος σκοπός υπενθύμισης.' };
+  const custom = customMessage?.trim() ?? '';
+  if (custom.length > 3000) return { ok: false, error: 'Το μήνυμα επιτρέπεται έως 3000 χαρακτήρες.' };
 
   const task = await prisma.task.findUnique({
     where: { id: taskId },
     select: {
       id: true,
       title: true,
-      description: true,
       dueDate: true,
       priority: true,
       status: true,
       projectId: true,
       project: { select: { ownerId: true, name: true, color: true, members: { select: { userId: true } } } },
-      assignees: { include: { user: { select: { id: true, email: true, name: true } } } },
+      assignees: { select: { userId: true, user: { select: { id: true, email: true, name: true, userType: true } } } },
+      requesters: { select: { user: { select: { id: true, email: true, name: true, userType: true } } } },
+      creator: { select: { id: true, email: true, name: true, userType: true } },
       createdById: true,
     },
   });
@@ -183,17 +204,42 @@ export async function sendTaskReminder(taskId: string, customMessage?: string) {
     task.createdById === uid;
   if (!authorized) return { ok: false, error: 'Forbidden' };
 
-  const recipients = task.assignees
-    .map((a) => a.user.email)
-    .filter((e): e is string => Boolean(e));
-  if (recipients.length === 0) return { ok: false, error: 'Η εργασία δεν έχει ανατεθεί σε κάποιον χρήστη.' };
+  const employees = <T extends { userType: string }>(people: T[]) => people.filter((person) => person.userType === 'employee');
+  const recipients = selectFriendlyReminderRecipients({
+    kind,
+    actorId: uid,
+    assignees: employees(task.assignees.map((entry) => entry.user)),
+    requesters: employees(task.requesters.map((entry) => entry.user)),
+    creator: task.creator.userType === 'employee' ? task.creator : null,
+  });
+  if (recipients.length === 0) {
+    return {
+      ok: false,
+      error: kind === 'evaluation'
+        ? 'Δεν υπάρχει άλλος αιτών ή δημιουργός για αξιολόγηση.'
+        : 'Η εργασία δεν έχει άλλο υπεύθυνο υλοποίησης ως παραλήπτη.',
+    };
+  }
 
   const sender = session.user.name ?? session.user.email ?? 'A-Sisyphus';
-  const link = APP_URL ? `${APP_URL.replace(/\/$/, '')}/board` : '';
+  const message = custom || defaultFriendlyReminderMessage(kind);
+  const taskPath = `/board?task=${encodeURIComponent(taskId)}`;
+  const link = APP_URL ? `${APP_URL.replace(/\/$/, '')}${taskPath}` : '';
   const safeTitle = escapeHtml(task.title);
   const safeProject = escapeHtml(task.project.name);
   const safeSender = escapeHtml(sender);
-  const safeMessage = customMessage?.trim() ? escapeHtml(customMessage.trim()) : null;
+  const safeMessage = escapeHtml(message);
+  const notification = friendlyReminderNotification(kind);
+
+  // In-app delivery is independent from the mail provider, so a temporary
+  // Mailgun failure cannot silently lose the requested reminder.
+  await createNotifications(recipients.map((recipient) => ({
+    userId: recipient.id,
+    title: notification.title,
+    message: `Ο/Η ${sender} για «${task.title}» (${task.project.name}): ${message}`,
+    type: notification.type,
+    link: taskPath,
+  })));
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #1f1f1f;">
@@ -202,34 +248,38 @@ export async function sendTaskReminder(taskId: string, customMessage?: string) {
         <h1 style="margin: 4px 0 0; font-size: 20px; font-weight: 600; color: #242424;">${safeTitle}</h1>
       </div>
       <p style="font-size: 14px; line-height: 1.5; color: #424242;">
-        Υπενθύμιση από τον/την <strong>${safeSender}</strong>.
+        Friendly reminder από τον/την <strong>${safeSender}</strong>.
       </p>
-      ${safeMessage ? `<div style="background: #F5F5F5; border-radius: 6px; padding: 12px 14px; margin: 12px 0; font-size: 14px; white-space: pre-wrap; color: #333;">${safeMessage}</div>` : ''}
+      <div style="background: #F5F5F5; border-radius: 6px; padding: 12px 14px; margin: 12px 0; font-size: 14px; white-space: pre-wrap; color: #333;">${safeMessage}</div>
       <table style="border-collapse: collapse; margin: 16px 0; font-size: 13px;">
         <tr><td style="padding: 4px 12px 4px 0; color: #616161;">Προθεσμία</td><td style="padding: 4px 0; color: #242424; font-weight: 500;">${escapeHtml(formatDue(task.dueDate))}</td></tr>
         <tr><td style="padding: 4px 12px 4px 0; color: #616161;">Προτεραιότητα</td><td style="padding: 4px 0; color: #242424; font-weight: 500;">${escapeHtml(task.priority)}</td></tr>
         <tr><td style="padding: 4px 12px 4px 0; color: #616161;">Κατάσταση</td><td style="padding: 4px 0; color: #242424; font-weight: 500;">${escapeHtml(task.status)}</td></tr>
       </table>
-      ${link ? `<a href="${link}" style="display: inline-block; background: #0078D4; color: white; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;">Άνοιγμα στο Board</a>` : ''}
+      ${link ? `<a href="${link}" style="display: inline-block; background: #0078D4; color: white; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;">Άνοιγμα εργασίας</a>` : ''}
     </div>
   `;
 
-  try {
-    for (const recipient of recipients) {
+  let emailed = 0;
+  let failed = 0;
+  for (const recipient of recipients) {
+    try {
       await sendTrackedEmail({
-        to: recipient,
-        subject: `Υπενθύμιση: ${task.title}`,
+        to: recipient.email,
+        subject: friendlyReminderSubject(kind, task.title),
         html,
         projectId: task.projectId,
         taskId,
         userId: uid,
-        note: 'task_reminder',
-        bodyPreview: customMessage?.trim() || task.title,
+        note: `task_reminder_${kind}`,
+        bodyPreview: message,
       });
+      emailed += 1;
+    } catch (error) {
+      failed += 1;
+      console.warn('[task reminder] email failed', { taskId, recipientId: recipient.id, error });
     }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Αποτυχία αποστολής email.' };
   }
 
-  return { ok: true, sent: recipients.length };
+  return { ok: true, sent: recipients.length, emailed, failed };
 }

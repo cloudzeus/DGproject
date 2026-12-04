@@ -1,4 +1,6 @@
 import { prisma } from '@/lib/prisma';
+import { buildEmailTag, parseEmailTag } from '@/lib/email-tag';
+import { replyRouteBox } from '@/lib/email-templates';
 import {
   fetchMailgunEvents,
   getMailgunFromAddress,
@@ -41,8 +43,45 @@ type TrackedEmailDependencies = {
   send?: (options: SendEmailOptions) => Promise<{ id?: string | null }>;
   getFromAddress?: () => Promise<string>;
   createRecord?: (data: EmailAuditData) => Promise<unknown>;
+  loadContext?: (projectId: string, userId: string) => Promise<SendContext>;
   now?: () => Date;
 };
+
+export type SendContext = { projectCode: string | null; senderName: string | null };
+
+// Το παλιό αχνό footer του tag: τώρα ο κωδικός δείχνεται μέσα στο πλαίσιο.
+const HIDDEN_TAG_FOOTER = /<div style="color:#bbb;font-size:11px;margin-top:24px">\[FPM:[^<]*<\/div>/g;
+
+async function loadSendContext(projectId: string, userId: string): Promise<SendContext> {
+  const [project, user] = await Promise.all([
+    prisma.project.findUnique({ where: { id: projectId }, select: { projectCode: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+  ]);
+  return {
+    projectCode: project?.projectCode ?? null,
+    senderName: user?.name ?? user?.email ?? null,
+  };
+}
+
+/**
+ * Every outbound project mail leaves from the shared mailbox, so the body must
+ * say who actually sent it, invite a reply, and show the routing tag that lets
+ * the reply find its project/task again. A tag a caller already appended as a
+ * faint footer (question threads) moves into the box instead of repeating.
+ */
+export function decorateTrackedHtml(html: string, context: SendContext, taskId: string | null): string {
+  const existing = parseEmailTag(html);
+  const tag = existing
+    ? buildEmailTag(existing.projectCode, existing.taskId)
+    : context.projectCode
+    ? buildEmailTag(context.projectCode, taskId)
+    : null;
+  const block = replyRouteBox({ tag, senderName: context.senderName });
+  const body = html.replace(HIDDEN_TAG_FOOTER, '');
+  // emailLayout returns a whole document — put the block inside <body> so it
+  // renders on the card, not loose under it.
+  return body.includes('</body>') ? body.replace('</body>', `${block}</body>`) : `${body}${block}`;
+}
 
 function addresses(value: string | string[] | undefined): string[] {
   if (!value) return [];
@@ -79,9 +118,17 @@ export async function sendTrackedEmail(
   const getFromAddress = dependencies.getFromAddress ?? getMailgunFromAddress;
   const createRecord =
     dependencies.createRecord ?? (async (data: EmailAuditData) => prisma.emailMessage.create({ data }));
+  const loadContext = dependencies.loadContext ?? loadSendContext;
   const now = dependencies.now ?? (() => new Date());
   const sentAt = now();
   const fromAddress = options.from ?? (await getFromAddress().catch(() => 'Mailgun'));
+  // A missing project code or user row must not block the send — it only costs
+  // the reply tag, which the per-project inbox search can still match by thread.
+  const context = await loadContext(projectId, userId).catch((error) => {
+    console.warn('[email tracking] send context lookup failed:', errorMessage(error));
+    return { projectCode: null, senderName: null } satisfies SendContext;
+  });
+  const html = decorateTrackedHtml(options.html, context, taskId);
   const base: EmailAuditData = {
     direction: 'outbound',
     status: 'sent',
@@ -93,7 +140,7 @@ export async function sendTrackedEmail(
     fromAddress,
     toAddresses: addresses(options.to).join(', '),
     ccAddresses: addresses(options.cc).join(', ') || null,
-    bodyHtml: options.html,
+    bodyHtml: html,
     bodyPreview: bodyPreview ?? preview(options.html),
     sentAt,
     appliedNote: note,
@@ -103,7 +150,7 @@ export async function sendTrackedEmail(
 
   let result: { id?: string | null };
   try {
-    result = await send({ ...emailOptions, tracking: true });
+    result = await send({ ...emailOptions, html, tracking: true });
   } catch (error) {
     await createRecord({
       ...base,

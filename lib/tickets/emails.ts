@@ -1,5 +1,5 @@
 import { sendEmail } from '@/lib/mailgun'
-import { emailLayout, metaTable, quote, appUrl } from '@/lib/email-templates'
+import { emailLayout, metaTable, quote, appUrl, escapeHtml } from '@/lib/email-templates'
 
 // Reporter-facing ticket emails (Greek). All senders swallow errors —
 // email failure must never break the ticket pipeline (spec §9).
@@ -10,6 +10,21 @@ type TicketEmailInput = {
   code: string
   subject: string
   publicToken: string
+  /** Το μέλος που πάτησε το κουμπί — υπογράφει το email που φεύγει από το κοινό mailbox. */
+  senderName?: string | null
+}
+
+/** Ποιος στέλνει: το κοινό mailbox είναι ο αποστολέας, το όνομα μπαίνει στο σώμα. */
+function signature(name?: string | null): string {
+  if (!name) return ''
+  return `<p style="font-size:13px;line-height:1.6;color:#616161;margin-top:18px;">Με εκτίμηση,<br /><strong>${escapeHtml(name)}</strong></p>`
+}
+
+/** Το όνομα του μέλους για την υπογραφή — ένα query ανά ενέργεια, όχι ανά παραλήπτη. */
+export async function senderNameFor(userId: string): Promise<string | null> {
+  const { prisma } = await import('@/lib/prisma')
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } })
+  return user?.name ?? user?.email ?? null
 }
 
 export const TASK_REPLY_INSTRUCTIONS = 'Μπορείτε να απαντήσετε απευθείας σε αυτό το email: πατήστε «Απάντηση», γράψτε το μήνυμά σας και στείλτε το χωρίς να αλλάξετε το θέμα. Η απάντησή σας θα καταχωριστεί αυτόματα στη συγκεκριμένη εργασία και θα τη δει η ομάδα μας. Δεν χρειάζεται να συνδεθείτε στην πλατφόρμα ή να δημιουργήσετε νέο αίτημα.'
@@ -61,7 +76,8 @@ export async function sendTicketStatusEmail(
     body: `
       <p style="font-size:14px;line-height:1.6;">Η κατάσταση του αιτήματός σας άλλαξε σε: <b>${input.statusLabel}</b>.</p>
       ${input.detail ? quote({ body: input.detail, tone: 'info' }) : ''}
-      ${input.resolutionTime ? metaTable([{ label: 'Χρόνος επίλυσης', value: input.resolutionTime }]) : ''}`,
+      ${input.resolutionTime ? metaTable([{ label: 'Χρόνος επίλυσης', value: input.resolutionTime }]) : ''}
+      ${signature(input.senderName)}`,
     actions: [{ label: 'Προβολή εξέλιξης', url }],
     footerNote: TASK_REPLY_INSTRUCTIONS,
   })
@@ -82,7 +98,8 @@ export async function sendTicketResolvedEmail(
     body: `
       <p style="font-size:14px;line-height:1.6;">Το αίτημά σας ολοκληρώθηκε. Αν το πρόβλημα επιμένει ή έχετε νέες ερωτήσεις, απαντήστε σε αυτό το email ή υποβάλετε νέο αίτημα.</p>
       ${input.solution ? quote({ body: input.solution, tone: 'success', caption: 'Η λύση' }) : ''}
-      ${input.resolutionTime ? metaTable([{ label: 'Χρόνος επίλυσης', value: input.resolutionTime }]) : ''}`,
+      ${input.resolutionTime ? metaTable([{ label: 'Χρόνος επίλυσης', value: input.resolutionTime }]) : ''}
+      ${signature(input.senderName)}`,
     actions: [{ label: 'Προβολή αιτήματος', url }],
     footerNote: TASK_REPLY_INSTRUCTIONS,
   })
@@ -114,10 +131,27 @@ export async function sendTicketClarificationEmail(input: TicketEmailInput & { q
     body: `
       <p style="font-size:14px;line-height:1.6;">Για να προχωρήσουμε το αίτημά σας, χρειαζόμαστε την απάντησή σας:</p>
       ${quote({ body: input.question, tone: 'info' })}
-      <p style="font-size:14px;line-height:1.6;">Απαντήστε από τη σελίδα παρακολούθησης — δεν χρειάζεται σύνδεση.</p>`,
+      <p style="font-size:14px;line-height:1.6;">Απαντήστε από τη σελίδα παρακολούθησης — δεν χρειάζεται σύνδεση.</p>
+      ${signature(input.senderName)}`,
     actions: [{ label: 'Απάντηση', url }],
   })
   return safeSend(input.to, `[${input.code}] Χρειαζόμαστε μια διευκρίνιση`, html)
+}
+
+export async function sendTicketEvaluationEmail(input: TicketEmailInput & { message: string }) {
+  const url = statusUrl(input.publicToken)
+  const html = emailLayout({
+    recipientName: input.reporterName,
+    header: { kicker: { text: '✅ Αξιολόγηση για ολοκλήρωση', tone: 'success' }, eyebrow: { text: input.code }, title: input.subject },
+    body: `
+      <p style="font-size:14px;line-height:1.6;">Μια μικρή υπενθύμιση: παρακαλούμε αξιολογήστε το αποτέλεσμα και επιβεβαιώστε αν μπορούμε να ολοκληρώσουμε το αίτημα.</p>
+      ${quote({ body: input.message, tone: 'success', caption: 'Μήνυμα της ομάδας' })}
+      <p style="font-size:14px;line-height:1.6;">Απαντήστε με την αξιολόγησή σας ή με ό,τι χρειάζεται να διορθωθεί.</p>
+      ${signature(input.senderName)}`,
+    actions: [{ label: 'Απάντηση και αξιολόγηση', url }],
+    footerNote: TASK_REPLY_INSTRUCTIONS,
+  })
+  return safeSend(input.to, `[${input.code}] Αξιολόγηση για ολοκλήρωση`, html)
 }
 
 export async function sendTicketMergedEmail(input: TicketEmailInput & { primaryCode: string }) {

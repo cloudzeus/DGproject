@@ -1772,6 +1772,9 @@ model TicketMessage {
   direction String
   body      String   @db.Text
   authorId  String?
+  // RFC 5322 Message-Id της απάντησης που ήρθε με email από το shared mailbox.
+  // Μοναδικό: είναι το κλειδί idempotency του ingest (ίδιο μοτίβο με EmailMessage).
+  inboundMessageId String? @unique
   createdAt DateTime @default(now())
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)

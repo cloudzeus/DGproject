@@ -9,6 +9,8 @@ import {
   BookmarkAdd20Regular, BookmarkMultiple20Regular,
 } from '@fluentui/react-icons';
 import { Button } from '@/components/ui/button';
+import { TaskReminderComposer } from '@/components/tasks/task-reminder-composer';
+import { sendTaskReminder } from '@/app/(app)/board/actions';
 import { deleteTaskAttachment } from './task-actions';
 import { SendEmailButton } from '@/components/email/send-email-button';
 import { uploadFileWithProgress, type UploadProgress } from '@/lib/upload-client';
@@ -439,6 +441,20 @@ export function TaskForm({
         onToggle={toggleAssignee}
         readOnly={readOnly}
       />
+
+      {taskId && currentUserId && !readOnly && (
+        <TaskReminderComposer
+          actorId={currentUserId}
+          assignees={members
+            .filter((member) => (initial?.assigneeIds ?? []).includes(member.id))
+            .map((member) => ({ id: member.id, name: member.name }))}
+          requesters={members
+            .filter((member) => (initial?.requesterIds ?? []).includes(member.id))
+            .map((member) => ({ id: member.id, name: member.name }))}
+          creator={requester ? { id: requester.id, name: requester.name } : null}
+          onSend={(message, kind) => sendTaskReminder(taskId, message, kind)}
+        />
+      )}
 
       {projectId && taskId && (
         <AttachmentsPanel

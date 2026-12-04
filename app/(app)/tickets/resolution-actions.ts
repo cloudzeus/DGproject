@@ -69,9 +69,10 @@ export async function saveResolution(input: { ticketId: string; text: string }) 
   // αλλιώς η λύση θα σταλεί με το email ολοκλήρωσης του propagate).
   if (ticket.status === 'resolved') {
     try {
-      const { sendTicketResolvedEmail, reporterRecipients } = await import('@/lib/tickets/emails')
+      const { sendTicketResolvedEmail, reporterRecipients, senderNameFor } = await import('@/lib/tickets/emails')
+      const senderName = await senderNameFor(userId)
       for (const r of await reporterRecipients(ticket.id)) {
-        await sendTicketResolvedEmail({ ...r, solution: text })
+        await sendTicketResolvedEmail({ ...r, senderName, solution: text })
       }
       await prisma.ticketEvent.create({
         data: { ticketId: ticket.id, type: 'emailed', actorId: userId, payload: JSON.stringify({ kind: 'solution' }) },

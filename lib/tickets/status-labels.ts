@@ -46,7 +46,9 @@ export function publicEventLabel(type: string, payload: Record<string, unknown> 
     case 'rejected':
       return 'Το αίτημα απορρίφθηκε'
     case 'clarification_requested':
-      return 'Ζητήθηκε διευκρίνιση'
+      return 'Ζητήθηκε απάντηση / διευκρίνιση'
+    case 'evaluation_requested':
+      return 'Ζητήθηκε αξιολόγηση για ολοκλήρωση'
     case 'reporter_replied':
       return 'Λάβαμε την απάντησή σας'
     case 'merged':

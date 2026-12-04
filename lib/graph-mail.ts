@@ -231,6 +231,27 @@ export async function searchMessages(
   return (data?.value ?? []) as GraphMessage[];
 }
 
+// Lists recent messages (newest first) from the mailbox, body included. Used by
+// the ticket-reply ingest: a reply can lose the ticket code from the subject and
+// then only the sender address identifies it, so $search on a code is not enough
+// — we pull the window and match locally.
+export async function listRecentMessages(
+  userId: string,
+  since: Date,
+  opts: { top?: number } = {},
+): Promise<GraphMessage[]> {
+  const { token, basePath } = await getMailReadContext(userId);
+  const params = new URLSearchParams({
+    $filter: `receivedDateTime ge ${since.toISOString()}`,
+    $orderby: 'receivedDateTime desc',
+    $top: String(Math.min(opts.top ?? 50, 100)),
+    $select:
+      'id,conversationId,internetMessageId,subject,bodyPreview,body,from,toRecipients,ccRecipients,receivedDateTime',
+  });
+  const data = await graphFetch(token, `${basePath}/messages?${params}`);
+  return (data?.value ?? []) as GraphMessage[];
+}
+
 export async function getMessage(userId: string, messageId: string): Promise<GraphMessage> {
   const { token, basePath } = await getMailReadContext(userId);
   return (await graphFetch(token, `${basePath}/messages/${encodeURIComponent(messageId)}`)) as GraphMessage;

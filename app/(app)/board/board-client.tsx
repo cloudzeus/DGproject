@@ -31,6 +31,7 @@ import { Avatar, AvatarStack } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { TaskStatus, Priority as TaskPriority, TaskWithRelations } from '@/types';
+import type { FriendlyReminderKind } from '@/lib/reminders/policy';
 import { updateTaskStatus, sendTaskReminder } from './actions';
 import { deleteTask } from '@/app/(app)/projects/[id]/task-actions';
 import { BoardTaskModal, type BoardProjectOption } from './board-task-modal';
@@ -248,8 +249,8 @@ export function BoardClient({ initialTasks, headerUsers, currentUser, projects, 
     });
   }
 
-  async function handleSendReminder(task: TaskWithRelations, message: string) {
-    return sendTaskReminder(task.id, message);
+  async function handleSendReminder(task: TaskWithRelations, message: string, kind: FriendlyReminderKind) {
+    return sendTaskReminder(task.id, message, kind);
   }
 
   const editingProjectMembers = useMemo(
@@ -464,6 +465,7 @@ export function BoardClient({ initialTasks, headerUsers, currentUser, projects, 
 
       <TaskDrawer
         task={selectedTask}
+        currentUserId={currentUser.id}
         onClose={() => setSelectedTask(null)}
         onEdit={(t) => {
           setSelectedTask(null);

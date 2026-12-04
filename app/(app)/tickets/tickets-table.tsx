@@ -20,6 +20,7 @@ import {
   rejectTicket,
 } from './actions'
 import { requestClarification } from './followup-actions'
+import type { TicketReminderKind } from '@/lib/reminders/policy'
 import { useDismissable } from '@/components/ui/use-dismissable';
 
 export type TicketRow = {
@@ -86,7 +87,8 @@ function eventLabel(type: string, payload: Record<string, unknown> | null): stri
     case 'closed': return 'Έκλεισε'
     case 'rejected': return `Απορρίφθηκε${payload?.reason ? `: ${String(payload.reason)}` : ''}`
     case 'note': return 'Επεξεργασία από διαχειριστή'
-    case 'clarification_requested': return 'Ζητήθηκε διευκρίνιση'
+    case 'clarification_requested': return 'Friendly reminder — ζητήθηκε απάντηση / διευκρίνιση'
+    case 'evaluation_requested': return 'Friendly reminder — ζητήθηκε αξιολόγηση για ολοκλήρωση'
     case 'reporter_replied': return 'Απάντησε ο πελάτης'
     case 'merged': return 'Συγχωνεύθηκε'
     case 'absorbed': return 'Απορρόφησε συγχωνευμένο ticket'
@@ -369,7 +371,7 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                                   }}
                                   className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
                                 >
-                                  Ζητήστε διευκρίνιση
+                                  Friendly reminder
                                 </button>
                               )}
                               {REJECTABLE.includes(t.status) && (
@@ -479,13 +481,14 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
 
   const router = useRouter()
   const [text, setText] = useState('')
+  const [kind, setKind] = useState<TicketReminderKind>('clarification')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
   const send = () =>
     startTransition(async () => {
       setError(null)
-      const res = await requestClarification({ ticketId, message: text })
+      const res = await requestClarification({ ticketId, message: text, kind })
       if (res.ok) {
         onClose()
         router.refresh()
@@ -493,7 +496,7 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
     })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ticket-reminder-title">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -502,9 +505,12 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
         className="relative w-full max-w-md rounded-xl bg-white shadow-fluent-16"
       >
         <div className="flex items-start justify-between border-b border-black/5 p-4">
-          <h2 className="font-display text-lg font-semibold text-fluent-neutral-90">
-            Διευκρίνιση · {code}
-          </h2>
+          <div>
+            <h2 id="ticket-reminder-title" className="font-display text-lg font-semibold text-fluent-neutral-90">
+              Friendly reminder · {code}
+            </h2>
+            <p className="mt-1 text-xs text-fluent-neutral-60">Email και ειδοποίηση στον πελάτη, με καταγραφή στο νήμα.</p>
+          </div>
           <button
             onClick={onClose}
             className="h-8 w-8 shrink-0 rounded-md hover:bg-fluent-neutral-8 flex items-center justify-center text-fluent-neutral-70"
@@ -514,12 +520,26 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
           </button>
         </div>
         <div className="space-y-3 p-4">
+          <div>
+            <label htmlFor="ticket-list-reminder-kind" className="mb-1 block text-xs font-medium text-fluent-neutral-70">Σκοπός</label>
+            <select
+              id="ticket-list-reminder-kind"
+              value={kind}
+              onChange={(event) => setKind(event.target.value as TicketReminderKind)}
+              disabled={pending}
+              className="h-10 w-full rounded-lg border border-fluent-neutral-20 bg-white px-3 text-sm focus:border-fluent-blue-500 focus:outline-none"
+            >
+              <option value="clarification">Απάντηση / διευκρίνιση</option>
+              <option value="evaluation">Αξιολόγηση για ολοκλήρωση</option>
+            </select>
+          </div>
           <textarea
+            aria-label="Μήνυμα friendly reminder"
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={3000}
             rows={4}
-            placeholder="Τι θέλετε να ρωτήσετε τον πελάτη;"
+            placeholder={kind === 'evaluation' ? 'Ζητήστε επιβεβαίωση ότι το αποτέλεσμα είναι αποδεκτό ή περιγράψτε τι χρειάζεται διόρθωση.' : 'Τι θέλετε να ρωτήσετε τον πελάτη;'}
             className="w-full rounded-lg border border-fluent-neutral-20 p-3 text-sm text-fluent-neutral-90 focus:border-fluent-blue-500 focus:outline-none"
           />
           {error && <p className="text-sm text-fluent-accent-red">{error}</p>}
@@ -539,7 +559,7 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
             disabled={pending || text.trim().length < 5}
             className="rounded-md bg-fluent-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fluent-blue-700 disabled:opacity-50"
           >
-            {pending ? 'Αποστολή…' : 'Αποστολή'}
+            {pending ? 'Αποστολή…' : kind === 'evaluation' ? 'Αποστολή για αξιολόγηση' : 'Αποστολή reminder'}
           </button>
         </div>
       </motion.div>

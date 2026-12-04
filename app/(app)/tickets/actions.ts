@@ -7,7 +7,7 @@ import { syncTaskCalendar } from '@/lib/task-calendar-sync'
 import { notifyTaskAssignment } from '@/lib/notifications'
 import { normalizeToBusinessHours } from '@/lib/business-hours'
 import { getUserLoads } from '@/lib/task-scheduling'
-import { sendTicketStatusEmail, sendTicketRejectedEmail, sendTicketMergedEmail, reporterRecipients } from '@/lib/tickets/emails'
+import { sendTicketStatusEmail, sendTicketRejectedEmail, sendTicketMergedEmail, reporterRecipients, senderNameFor } from '@/lib/tickets/emails'
 import { analyzeTicket } from '@/lib/tickets/triage'
 import { buildTicketTaskDescription } from '@/lib/tickets/task-description'
 import { formatDurationGr } from '@/lib/tickets/format-duration'
@@ -134,9 +134,11 @@ export async function convertTicketToTask(input: {
   if (input.assigneeId) {
     await notifyTaskAssignment(task.id, [input.assigneeId], actorId)
   }
+  const convertedBy = await senderNameFor(actorId)
   for (const r of await reporterRecipients(ticket.id)) {
     await sendTicketStatusEmail({
       ...r,
+      senderName: convertedBy,
       statusLabel: 'Σε επεξεργασία',
       detail: 'Το αίτημά σας ανατέθηκε στην ομάδα μας και μπήκε στον προγραμματισμό εργασιών.',
     })
@@ -229,9 +231,11 @@ export async function saveKnowledgeEntry(input: {
       events: { create: { type: 'closed', actorId } },
     },
   })
+  const closedBy = await senderNameFor(actorId)
   for (const r of await reporterRecipients(ticket.id)) {
     await sendTicketStatusEmail({
       ...r,
+      senderName: closedBy,
       statusLabel: 'Το αίτημα έκλεισε',
       detail: 'Το αίτημά σας ολοκληρώθηκε και αρχειοθετήθηκε. Ευχαριστούμε για την επικοινωνία.',
       resolutionTime: formatDurationGr(ticket.createdAt, ticket.resolvedAt ?? new Date()),
