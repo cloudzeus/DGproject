@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { moduleReadiness } from './readiness'
 import { buildAcceptanceSnapshot, hashSnapshot } from './snapshot'
 import { toModuleItems, toSnapshotItems, type LoadedModuleItems } from './items'
-import type { AcceptanceScope } from './types'
+import type { AcceptanceEvidenceKind, AcceptanceScope } from './types'
 
 /**
  * Το αίτημα αποδοχής. Η γραμμή που γράφεται εδώ είναι το τεκμήριο — και μετά την
@@ -155,5 +155,98 @@ export async function createAcceptanceRequest(input: {
     })
 
     return request
+  })
+}
+
+/** Το ελάχιστο που χρειάζεται η καταγραφή απάντησης — ώστε να ελέγχεται χωρίς βάση. */
+export type ResponseTx = {
+  acceptanceRequest: {
+    findUnique(args: {
+      where: { id: string }
+      select: Record<string, boolean>
+    }): Promise<{ requirementId: string | null; scope: AcceptanceScope } | null>
+    updateMany(args: {
+      where: { id: string; respondedAt: null }
+      data: Record<string, unknown>
+    }): Promise<{ count: number }>
+  }
+  projectRequirement: {
+    update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>
+  }
+}
+
+export type AcceptanceResponseInput = {
+  requestId: string
+  outcome: 'accepted' | 'reserved'
+  comment: string | null
+  evidence: {
+    kind: AcceptanceEvidenceKind
+    ip: string | null
+    userAgent: string | null
+    respondedById: string | null
+    emailMessageId: string | null
+    attachmentId: string | null
+    fromDesignated: boolean
+    note: string | null
+  }
+}
+
+/**
+ * Γράφει την απάντηση ΜΙΑ φορά.
+ *
+ * Το `where: { id, respondedAt: null }` είναι ο φρουρός: δύο υποβολές μαζί
+ * (δύο tabs, διπλό κλικ, email και πύλη ταυτόχρονα) και μόνο η πρώτη γράφει.
+ * Η δεύτερη βλέπει `count === 0` και σταματά — δεν ξαναγράφει τεκμήριο ούτε
+ * αλλάζει την κατάσταση της ενότητας.
+ */
+export async function applyAcceptanceResponse(tx: ResponseTx, input: AcceptanceResponseInput): Promise<void> {
+  const request = await tx.acceptanceRequest.findUnique({
+    where: { id: input.requestId },
+    select: { requirementId: true, scope: true },
+  })
+  if (!request) throw new Error('Το αίτημα αποδοχής δεν βρέθηκε.')
+
+  const respondedAt = new Date()
+  const { evidence } = input
+  const note = evidence.note ?? (evidence.kind === 'portal' && !evidence.ip ? 'IP μη διαθέσιμη' : null)
+
+  const { count } = await tx.acceptanceRequest.updateMany({
+    where: { id: input.requestId, respondedAt: null },
+    data: {
+      status: input.outcome,
+      respondedAt,
+      responseComment: input.comment,
+      evidenceKind: evidence.kind,
+      evidenceIp: evidence.ip,
+      evidenceUserAgent: evidence.userAgent,
+      evidenceRespondedById: evidence.respondedById,
+      evidenceEmailMessageId: evidence.emailMessageId,
+      evidenceAttachmentId: evidence.attachmentId,
+      evidenceFromDesignated: evidence.fromDesignated,
+      evidenceNote: note,
+    },
+  })
+  if (count === 0) {
+    throw new Error('Το αίτημα έχει ήδη απαντηθεί. Το πρώτο τεκμήριο μένει ως είναι.')
+  }
+
+  if (!request.requirementId) return
+
+  await tx.projectRequirement.update({
+    where: { id: request.requirementId },
+    data:
+      input.outcome === 'accepted'
+        ? {
+            acceptanceStatus: 'accepted',
+            contractedAt: respondedAt,
+            contractedById: evidence.respondedById,
+          }
+        : { acceptanceStatus: 'reserved' },
+  })
+}
+
+export async function recordAcceptanceResponse(input: AcceptanceResponseInput): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await applyAcceptanceResponse(tx as unknown as ResponseTx, input)
   })
 }
