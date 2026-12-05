@@ -87,3 +87,7 @@ export async function analyzeContractTasks(input: {
     sourceQuote: restoreNames(task.sourceQuote, names),
   }))
 }
+
+// Το section-plan.ts χτίζει ενότητες πάνω από τις ίδιες εργασίες: ίδιοι κανόνες,
+// ένας κώδικας. Εσωτερικά ονόματα, εξαγόμενα ρητά για να μην αντιγραφούν.
+export { normalizeTask as normalizeContractTask, isObject as isPlainObject, text as trimmedText }
