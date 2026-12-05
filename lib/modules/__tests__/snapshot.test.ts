@@ -70,8 +70,9 @@ test('hash is stable across key order and unstable across content', () => {
   const b = buildAcceptanceSnapshot(input({ tasks: [{ id: 't1', title: 'Α', status: 'done', visibility: 'shared' }] }))
   assert.equal(hashSnapshot(a), hashSnapshot(b))
 
-  // Ίδιο περιεχόμενο, άλλη σειρά κλειδιών στο αντικείμενο.
-  const reordered = JSON.parse(JSON.stringify({ price: a.price, ...a })) as typeof a
+  // Ίδιο περιεχόμενο, αντίστροφη σειρά κλειδιών στο αντικείμενο.
+  const reordered = Object.fromEntries(Object.entries(a).reverse()) as typeof a
+  assert.notDeepEqual(Object.keys(reordered), Object.keys(a), 'the key order really differs')
   assert.equal(hashSnapshot(reordered), hashSnapshot(a))
 
   const changed = buildAcceptanceSnapshot(
