@@ -82,6 +82,8 @@ enum NotificationType {
   ticket
   /// Δημοσιεύτηκαν πρακτικά σύσκεψης στο portal του πελάτη.
   meeting
+  /// Αίτημα αποδοχής λειτουργικότητας, απάντηση πελάτη, ή αίτημα εκπαίδευσης.
+  acceptance
 }
 
 // ─── Ticketing ────────────────────────────────────────────────────────
@@ -264,6 +266,10 @@ model User {
   vaultRequestMessages       VaultRequestMessage[]
   uploadedContracts          ProjectContract[]        @relation("ContractUploader")
   contractChecks             TaskContractCheck[]      @relation("ContractChecker")
+  contractedModules          ProjectRequirement[]     @relation("ModuleContractedBy")
+  acceptanceRequestsSent     AcceptanceRequest[]      @relation("AcceptanceRequester")
+  acceptanceRequestsReceived AcceptanceRequest[]      @relation("AcceptanceAddressee")
+  acceptanceResponses        AcceptanceRequest[]      @relation("AcceptanceResponder")
 
   @@index([email])
   @@index([role])
@@ -535,6 +541,8 @@ model Project {
   contract         ProjectContract?
 
   customerQuestions CustomerQuestion[]
+
+  acceptanceRequests AcceptanceRequest[]
 
   @@index([workspaceId])
   @@index([ownerId])
@@ -1295,15 +1303,21 @@ model MeetingNote {
   momSharedById    String?
   momSharedAt      DateTime?
 
+  /// Σύνδεσμος της εγγραφής στο Teams/SharePoint. Κρατάμε ΣΥΝΔΕΣΜΟ, όχι αρχείο:
+  /// το Teams κρατά ήδη τα δικαιώματα πρόσβασης σωστά. Συμπληρώνεται από το Graph
+  /// όπου υπάρχει δικαίωμα, αλλιώς με επικόλληση από τον χρήστη.
+  recordingUrl String? @db.Text
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  organizer         User               @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
-  generatedTasks    Task[]             @relation("MeetingGeneratedTask")
+  project           Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organizer         User                 @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  generatedTasks    Task[]               @relation("MeetingGeneratedTask")
   momDeliveries     MomDelivery[]
   attendees         MeetingAttendee[]
   customerQuestions CustomerQuestion[]
+  requirements      MeetingRequirement[]
 
   @@index([projectId])
   @@index([organizerId])
@@ -1696,6 +1710,7 @@ model Ticket {
   events        TicketEvent[]
   attachments   TicketAttachment[]
   messages      TicketMessage[]
+  requirements  TicketRequirement[]
 
   @@index([status, createdAt])
   @@index([sourceId])
@@ -1934,10 +1949,15 @@ model ProposalItem {
   @@index([regeneratedFromId])
 }
 
+/// Λειτουργική Ενότητα στο UI. Το όνομα `ProjectRequirement` μένει στη βάση και
+/// στον κώδικα: η ανάλυση προσφοράς, η μετατροπή και τα tests το χρησιμοποιούν
+/// ήδη, και μια μετονομασία θα ήταν αλλαγή χωρίς αντίκρισμα.
 model ProjectRequirement {
   id        String @id @default(cuid())
   projectId String
   /// REQ-001, REQ-002… μοναδικό ανά έργο, σταθερό για αναφορά σε συζητήσεις.
+  /// Οι μόνιμες ενότητες έχουν κωδικό που ταξινομείται ΠΡΙΝ το "REQ-", αλλιώς
+  /// η αναζήτηση επόμενου REQ-NNN (lib/proposals/convert.ts) ξεκινά από την αρχή.
   code      String
 
   title       String
@@ -1948,18 +1968,49 @@ model ProjectRequirement {
   sourceAnalysisId String?
   sourceQuote      String? @db.Text
 
+  /// Σειρά εμφάνισης. Οι μόνιμες ενότητες πάνε πάντα τελευταίες στο UI.
+  order Int @default(0)
+  /// Μη-null μόνο στις δύο μόνιμες ενότητες κάθε έργου, που δεν σβήνονται και δεν
+  /// μετονομάζονται.
+  systemKind       ModuleSystemKind?
+  /// Όταν true, η αποδοχή δεν ζητείται πριν γίνει εκπαίδευση με αποδελτίωση.
+  requiresTraining Boolean                @default(false)
+  acceptanceStatus ModuleAcceptanceStatus @default(open)
+  /// Καθαρό ποσό σε EUR, χωρίς ΦΠΑ. Συμφωνία εύρους, όχι τιμολόγιο.
+  priceAmount      Decimal?               @db.Decimal(12, 2)
+  estimatedHours   Float?
+  /// Τι έγραψε ο χρήστης για να κατευθύνει το κείμενο του αιτήματος αποδοχής.
+  /// Μπαίνει στο prompt ΩΣ ΔΕΔΟΜΕΝΟ, ποτέ ως system instruction.
+  promptNotes      String?                @db.Text
+
+  /// Συμπληρώνονται όταν γίνει αποδεκτό το αίτημα μιας ενότητας που προέκυψε από
+  /// συμβασιοποίηση: η γραπτή αποδοχή ΕΙΝΑΙ η συμφωνία.
+  contractedAt     DateTime?
+  contractedById   String?
+  /// Η σύμβαση από την ανάλυση της οποίας προέκυψε η ενότητα, αν προέκυψε έτσι.
+  sourceContractId String?
+
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy User              @relation("RequirementCreator", fields: [createdById], references: [id], onDelete: Cascade)
-  tasks     TaskRequirement[]
+  project      Project                      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy    User                         @relation("RequirementCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  contractedBy User?                        @relation("ModuleContractedBy", fields: [contractedById], references: [id], onDelete: SetNull)
+  tasks        TaskRequirement[]
+  tickets      TicketRequirement[]
+  questions    CustomerQuestionRequirement[]
+  meetings     MeetingRequirement[]
+  acceptanceRequests AcceptanceRequest[]
 
   @@unique([projectId, code])
   @@index([projectId])
   @@index([projectId, status])
   @@index([createdById])
+  @@index([projectId, order])
+  @@index([projectId, systemKind])
+  @@index([acceptanceStatus])
+  @@index([contractedById])
 }
 
 /// Η ιχνηλασία: ποια εργασία καλύπτει ποια απαίτηση. Αυτό απαντά στο
@@ -1974,6 +2025,165 @@ model TaskRequirement {
 
   @@id([taskId, requirementId])
   @@index([requirementId])
+}
+
+// ───────────────── Αποδοχή Λειτουργικότητας ─────────────────
+// Οι λειτουργικές ενότητες είναι το ProjectRequirement παραπάνω. Εδώ ζουν οι
+// συνδέσεις των υπόλοιπων αντικειμένων με ενότητα, και η αποδοχή τους από τον
+// πελάτη. Δες docs/superpowers/specs/2026-12-05-functionality-acceptance-design.md
+
+enum ModuleSystemKind {
+  /// Ουρά εργασίας, όχι προορισμός: ό,τι μπαίνει πρέπει να συμβασιοποιηθεί ή να
+  /// κριθεί εκτός scope. Εσωτερική — δεν φαίνεται ποτέ στο portal.
+  out_of_contract
+  /// Τελικός προορισμός: τεκμηριωμένες εξαιρέσεις. Ορατή στο portal.
+  out_of_scope
+}
+
+enum ModuleAcceptanceStatus {
+  open
+  pending
+  accepted
+  /// Ο πελάτης απάντησε «με επιφυλάξεις». Η ενότητα ξεκλειδώνει και η επόμενη
+  /// προσπάθεια είναι ΝΕΟ αίτημα.
+  reserved
+}
+
+enum AcceptanceScope {
+  module
+  project
+}
+
+enum AcceptanceRequestStatus {
+  pending
+  accepted
+  reserved
+  cancelled
+}
+
+enum AcceptanceEvidenceKind {
+  /// Ο πελάτης πάτησε το κουμπί στο portal: ξέρουμε χρήστη, ώρα, IP, user-agent.
+  portal
+  /// Απάντηση σε email. Άνθρωπος της ομάδας έκρινε ότι συνιστά αποδοχή.
+  email
+  /// Υπογεγραμμένο αρχείο που ανέβασε η ομάδα.
+  document
+}
+
+enum ModuleMeetingKind {
+  meeting
+  training
+}
+
+model TicketRequirement {
+  ticketId      String
+  requirementId String
+  createdAt     DateTime @default(now())
+
+  ticket      Ticket             @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  requirement ProjectRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@id([ticketId, requirementId])
+  @@index([requirementId])
+}
+
+model CustomerQuestionRequirement {
+  questionId    String
+  requirementId String
+  createdAt     DateTime @default(now())
+
+  question    CustomerQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  requirement ProjectRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, requirementId])
+  @@index([requirementId])
+}
+
+model MeetingRequirement {
+  meetingNoteId String
+  requirementId String
+  /// Μια εκπαίδευση είναι κανονική σύσκεψη — ξεχωρίζει μόνο εδώ, στη σύνδεση.
+  kind          ModuleMeetingKind @default(meeting)
+  createdAt     DateTime          @default(now())
+
+  meetingNote MeetingNote        @relation(fields: [meetingNoteId], references: [id], onDelete: Cascade)
+  requirement ProjectRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@id([meetingNoteId, requirementId])
+  @@index([requirementId])
+  @@index([requirementId, kind])
+}
+
+/// Το τεκμήριο. Μετά την απάντηση η γραμμή ΔΕΝ ενημερώνεται ποτέ: επιφυλάξεις
+/// σημαίνουν νέο αίτημα, όχι επεξεργασία του παλιού. Γι' αυτό δεν υπάρχει
+/// @@unique([requirementId, status]) — πολλά `reserved` είναι νόμιμα· ο έλεγχος
+/// «υπάρχει ανοιχτό αίτημα;» γίνεται μέσα σε transaction (lib/modules/acceptance.ts).
+model AcceptanceRequest {
+  id            String          @id @default(cuid())
+  projectId     String
+  /// null ΜΟΝΟ όταν scope = project (τελική ολοκλήρωση του έργου).
+  requirementId String?
+  scope         AcceptanceScope @default(module)
+
+  status          AcceptanceRequestStatus @default(pending)
+  requestedById   String
+  /// Ο υπεύθυνος αποδοχής ΟΠΩΣ ΗΤΑΝ τη στιγμή του αιτήματος. Αλλαγή της επαφής
+  /// του έργου αργότερα δεν αλλοιώνει παλιά τεκμήρια.
+  requestedToId   String
+
+  /// Παγωμένο: ό,τι ΕΙΔΕ ο πελάτης. Τα εσωτερικά αντικείμενα μετρούνται χωρίς
+  /// τίτλο. Μαζί με το hash, αυτό είναι το τεκμήριο — όχι το τρέχον περιεχόμενο.
+  snapshot     Json
+  snapshotHash String
+
+  /// Τι ήταν ακόμα ανοιχτό όταν στάλθηκε, όταν στάλθηκε με override.
+  openItemsAtRequest Json?
+  overrideReason     String? @db.Text
+
+  priceAmount Decimal? @db.Decimal(12, 2)
+  /// Οι «Οδηγίες για το κείμενο» του χρήστη, ώστε να απαντιέται αργότερα το
+  /// «γιατί το κείμενο έλεγε αυτό;».
+  promptNotes String?  @db.Text
+  /// Το κείμενο ΟΠΩΣ στάλθηκε, μετά την ανθρώπινη επιμέλεια.
+  bodyHtml    String   @db.LongText
+
+  /// Πλαίσιο ids, χωρίς relation: σβήσιμο του email δεν σβήνει το τεκμήριο.
+  sentEmailMessageId String?
+
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime?
+
+  respondedAt     DateTime?
+  responseComment String?   @db.Text
+
+  evidenceKind          AcceptanceEvidenceKind?
+  /// Από `cf-connecting-ip`. null σε local dev χωρίς Cloudflare — το
+  /// evidenceNote το δηλώνει αντί να σκάσει η αποδοχή.
+  evidenceIp            String?
+  evidenceUserAgent     String?                 @db.Text
+  evidenceRespondedById String?
+  evidenceEmailMessageId String?
+  evidenceAttachmentId   String?
+  /// Αν απάντησε ο ορισμένος υπεύθυνος. Απάντηση άλλου ανθρώπου του πελάτη δεν
+  /// απορρίπτεται — καταγράφεται με false, και η κρίση μένει ανθρώπινη και ορατή.
+  evidenceFromDesignated Boolean?
+  evidenceNote           String?                @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project       Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirement   ProjectRequirement? @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  requestedBy   User                @relation("AcceptanceRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  requestedTo   User                @relation("AcceptanceAddressee", fields: [requestedToId], references: [id], onDelete: Cascade)
+  respondedBy   User?               @relation("AcceptanceResponder", fields: [evidenceRespondedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, scope, status])
+  @@index([requirementId, status])
+  @@index([requestedById])
+  @@index([requestedToId])
+  @@index([evidenceRespondedById])
+  @@index([status, lastReminderAt])
 }
 
 // ───────────────────── AI task/question merge review ─────────────────────
@@ -2051,8 +2261,9 @@ model CustomerQuestion {
   project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   askedBy     User         @relation("CustomerQuestionAsker", fields: [askedById], references: [id], onDelete: Cascade)
   askedTo     User         @relation("CustomerQuestionAskee", fields: [askedToId], references: [id], onDelete: Cascade)
-  meetingNote MeetingNote? @relation(fields: [meetingNoteId], references: [id], onDelete: SetNull)
-  task        Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  meetingNote  MeetingNote?                  @relation(fields: [meetingNoteId], references: [id], onDelete: SetNull)
+  task         Task?                         @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  requirements CustomerQuestionRequirement[]
 
   @@index([projectId, answeredAt])
   @@index([askedToId, answeredAt])
