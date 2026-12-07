@@ -191,10 +191,11 @@ async function main(): Promise<void> {
   console.log(apply ? 'Λειτουργία: ΕΓΓΡΑΦΗ' : 'Λειτουργία: δοκιμή (δεν γράφεται τίποτα)')
   console.log('')
 
+  const full = process.argv.includes('--full')
+
   for (const [index, module] of MODULES.entries()) {
-    const firstLine = module.description.split('\n')[0]
     console.log(`${module.code}  ${module.title}${module.requiresTraining ? '  [εκπαίδευση]' : ''}`)
-    console.log(`          ${firstLine}`)
+    console.log(full ? `\n${module.description}\n` : `          ${module.description.split('\n')[0]}`)
     if (!apply) continue
     await prisma.projectRequirement.upsert({
       where: { projectId_code: { projectId: PROJECT_ID, code: module.code } },
@@ -218,9 +219,10 @@ async function main(): Promise<void> {
   }
 
   console.log('')
-  console.log('Μόνιμες ενότητες:')
-  console.log(`  Εκτός σύμβασης      ${OUT_OF_CONTRACT.split('\n').filter((l) => l.startsWith('•')).length} αντικείμενα προς συμβασιοποίηση`)
-  console.log(`  Εκτός scope έργου   ${OUT_OF_SCOPE.split('\n').filter((l) => l.startsWith('•')).length} σημεία + η εξαίρεση του κεφ. 2`)
+  console.log('ΜΟΝΙΜΗ ΕΝΟΤΗΤΑ  Εκτός σύμβασης')
+  console.log(full ? `\n${OUT_OF_CONTRACT}\n` : `          ${OUT_OF_CONTRACT.split('\n').filter((l) => l.startsWith('•')).length} αντικείμενα προς συμβασιοποίηση`)
+  console.log('ΜΟΝΙΜΗ ΕΝΟΤΗΤΑ  Εκτός scope έργου')
+  console.log(full ? `\n${OUT_OF_SCOPE}\n` : `          ${OUT_OF_SCOPE.split('\n').filter((l) => l.startsWith('•')).length} σημεία + η εξαίρεση του κεφ. 2`)
 
   if (!apply) {
     console.log('')
