@@ -41,11 +41,6 @@ async function main() {
       ? args[si + 1]
       : 'Δοκιμαστική λύση: καθαρίστηκε η cache του Next.js και έγινε redeploy.'
 
-  if (!process.env.DEEPSEEK_API_KEY) {
-    console.error('DEEPSEEK_API_KEY is not set — generateKbDraft would no-op. Aborting.')
-    process.exit(1)
-  }
-
   const { prisma } = await import('../lib/prisma')
   const { generateKbDraft } = await import('../lib/tickets/kb')
 

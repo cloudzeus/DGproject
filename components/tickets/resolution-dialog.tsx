@@ -2,9 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Dismiss20Regular, Sparkle20Regular } from '@fluentui/react-icons';
+import { Dismiss20Regular } from '@fluentui/react-icons';
 import {
-  polishSolution,
   saveResolution,
   getResolutionPromptInfo,
 } from '@/app/(app)/tickets/resolution-actions';
@@ -34,19 +33,8 @@ export function ResolutionDialog({
   useDismissable(onClose);
 
   const [text, setText] = useState('');
-  const [original, setOriginal] = useState<string | null>(null); // pre-polish text, for undo
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-
-  const polish = () =>
-    startTransition(async () => {
-      setError(null);
-      const res = await polishSolution({ ticketId: info.ticketId, text });
-      if (res.ok) {
-        setOriginal(text);
-        setText(res.text);
-      } else setError(res.error);
-    });
 
   const save = () =>
     startTransition(async () => {
@@ -91,33 +79,13 @@ export function ResolutionDialog({
               onChange={(e) => setText(e.target.value)}
               maxLength={4000}
               rows={7}
-              placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Γράψτε ελεύθερα — μπορείτε μετά να το βελτιώσετε με AI."
+              placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Ό,τι γράψετε φεύγει αυτούσιο στον πελάτη."
               className="w-full rounded-lg border border-fluent-neutral-20 p-3 text-sm text-fluent-neutral-90 focus:border-fluent-blue-500 focus:outline-none"
             />
             {error && <p className="text-sm text-fluent-accent-red">{error}</p>}
-            {original !== null && (
-              <button
-                type="button"
-                onClick={() => {
-                  setText(original);
-                  setOriginal(null);
-                }}
-                className="text-xs text-fluent-blue-600 hover:underline"
-              >
-                Επαναφορά αρχικού κειμένου
-              </button>
-            )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t border-black/5 p-4">
-            <button
-              type="button"
-              onClick={polish}
-              disabled={pending || text.trim().length < 10}
-              className="inline-flex items-center gap-1.5 rounded-md border border-fluent-neutral-20 px-3 py-1.5 text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6 disabled:opacity-50"
-            >
-              <Sparkle20Regular /> Βελτίωση με AI
-            </button>
+          <div className="flex items-center justify-end gap-2 border-t border-black/5 p-4">
             <div className="flex gap-2">
               <button
                 type="button"

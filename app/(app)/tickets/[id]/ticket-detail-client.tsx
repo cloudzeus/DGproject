@@ -10,7 +10,7 @@ import {
   updateTicketAi,
   saveKnowledgeEntry,
 } from '../actions'
-import { polishSolution, saveResolution } from '../resolution-actions'
+import { saveResolution } from '../resolution-actions'
 import { ThreadList, ClarificationBox, type ThreadMessage } from '@/components/tickets/clarification-thread'
 import type { TaskPriority, TicketCategory, TicketStatus } from '@prisma/client'
 
@@ -447,7 +447,7 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
           <div className="rounded-lg border border-black/5 bg-white shadow-fluent-2 p-5">
             <h2 className="text-sm font-semibold text-fluent-neutral-90 mb-1">📚 Καταχώρηση στη γνωσιακή βάση</h2>
             <p className="text-xs text-fluent-neutral-60 mb-3">
-              {kbDraft ? 'Πρόχειρο από το AI — ελέγξτε και αποθηκεύστε.' : 'Συμπληρώστε το πρόβλημα και τη λύση.'}
+              {kbDraft ? 'Πρόχειρο από το αίτημα και τη λύση που καταγράφηκαν — ελέγξτε και αποθηκεύστε.' : 'Συμπληρώστε το πρόβλημα και τη λύση.'}
             </p>
             <label className="block text-xs font-semibold text-fluent-neutral-60 mb-1">Τίτλος</label>
             <input value={kbTitle} onChange={(e) => setKbTitle(e.target.value)} className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm" />
@@ -509,20 +509,9 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
 
 function ResolutionSection({ ticketId, initial }: { ticketId: string; initial: string | null }) {
   const [text, setText] = useState(initial ?? '')
-  const [original, setOriginal] = useState<string | null>(null) // pre-polish text, for undo
   const [saved, setSaved] = useState(Boolean(initial))
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-
-  const polish = () =>
-    startTransition(async () => {
-      setError(null)
-      const res = await polishSolution({ ticketId, text })
-      if (res.ok) {
-        setOriginal(text)
-        setText(res.text)
-      } else setError(res.error)
-    })
 
   const save = () =>
     startTransition(async () => {
@@ -546,19 +535,11 @@ function ResolutionSection({ ticketId, initial }: { ticketId: string; initial: s
         }}
         maxLength={4000}
         rows={5}
-        placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Γράψτε ελεύθερα — μπορείτε μετά να το βελτιώσετε με AI."
+        placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Ό,τι γράψετε φεύγει αυτούσιο στον πελάτη."
         className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm leading-relaxed focus:border-fluent-blue-500 focus:outline-none"
       />
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={polish}
-          disabled={pending || text.trim().length < 10}
-          className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium text-fluent-neutral-80 hover:bg-black/5 disabled:opacity-50"
-        >
-          ✨ Βελτίωση με AI
-        </button>
         <button
           type="button"
           onClick={save}
@@ -567,19 +548,6 @@ function ResolutionSection({ ticketId, initial }: { ticketId: string; initial: s
         >
           {saved ? 'Αποθηκεύτηκε ✓' : pending ? 'Αποθήκευση…' : 'Αποθήκευση'}
         </button>
-        {original !== null && (
-          <button
-            type="button"
-            onClick={() => {
-              setText(original)
-              setOriginal(null)
-              setSaved(false)
-            }}
-            className="text-xs text-fluent-blue-600 hover:underline"
-          >
-            Επαναφορά αρχικού
-          </button>
-        )}
       </div>
     </div>
   )

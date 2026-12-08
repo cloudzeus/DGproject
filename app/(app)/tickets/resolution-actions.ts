@@ -4,8 +4,6 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { checkRateLimit } from '@/lib/tickets/source-auth'
-import { enrichTicketText } from '@/lib/tickets/enrich'
 
 // Resolution capture is open to employees only — the person completing the
 // task is usually NOT a triager (spec §1).
@@ -15,21 +13,6 @@ async function requireUser(): Promise<string> {
     throw new Error('Απαιτείται σύνδεση μέλους ομάδας.')
   }
   return session.user.id
-}
-
-/**
- * Enrich the resolver's draft with the full project history. The result is
- * returned for employee review only; saving and customer delivery stay manual.
- */
-export async function polishSolution(input: { ticketId: string; text: string }) {
-  const userId = await requireUser()
-  if (input.text.trim().length < 10) {
-    return { ok: false as const, error: 'Γράψτε πρώτα μια σύντομη περιγραφή της λύσης.' }
-  }
-  if (!checkRateLimit(`polish:${userId}`, 20, 3_600_000)) {
-    return { ok: false as const, error: 'Πολλές κλήσεις AI αυτή την ώρα — δοκιμάστε αργότερα.' }
-  }
-  return enrichTicketText({ ticketId: input.ticketId, kind: 'answer', text: input.text })
 }
 
 /**
