@@ -36,7 +36,6 @@ import { Gantt, type GanttTask, type GanttZoom } from '@/components/gantt/gantt'
 import { uploadFileWithProgress } from '@/lib/upload-client';
 import { ChevronLeft20Regular, ChevronRight20Regular } from '@fluentui/react-icons';
 import { SpentTimeBadge } from './spent-time-badge';
-import { WaitingOnCustomerBadge } from './waiting-badge';
 import {
   ResolutionDialog,
   checkResolutionPrompt,
@@ -268,7 +267,6 @@ export function ListView({ projectId, projectCode, tasks, members, canEdit, proj
               estimatedHours={t.estimatedHours}
               size="xs"
             />
-            <WaitingOnCustomerBadge questions={t.questions} size="xs" />
             {t.estimatedHours !== null && (
               <span className="text-xs text-fluent-neutral-60 w-16 text-right tabular-nums">{t.estimatedHours}h</span>
             )}
@@ -1526,7 +1524,6 @@ function StaticBoardCard({
           estimatedHours={task.estimatedHours}
           size="xs"
         />
-        <WaitingOnCustomerBadge questions={task.questions} size="xs" />
         {onComplete && !isOverlay && (
           <button
             type="button"
