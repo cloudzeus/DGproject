@@ -34,3 +34,34 @@ export function isWithinBusinessHours(date: Date): boolean {
 export function hasTimeComponent(date: Date): boolean {
   return date.getHours() !== 0 || date.getMinutes() !== 0;
 }
+
+/**
+ * Εργάσιμος χρόνος σε ms μεταξύ δύο στιγμών: Δευτέρα–Παρασκευή, 09:00–18:30,
+ * τοπική ώρα (ο server τρέχει σε Europe/Athens). Αργίες αγνοούνται.
+ *
+ * Το `businessDaysBetween` στο lib/reminders/question-reminders.ts κάνει την
+ * ίδια παραδοχή σε ημέρες και μένει ανέπαφο — δύο ορισμοί, όχι τυχαία.
+ */
+export function businessMsBetween(from: Date, to: Date): number {
+  if (to.getTime() <= from.getTime()) return 0
+
+  let total = 0
+  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+
+  while (day.getTime() <= to.getTime()) {
+    const weekday = day.getDay()
+    if (weekday !== 0 && weekday !== 6) {
+      const open = new Date(day)
+      open.setHours(BUSINESS_START_HOUR, BUSINESS_START_MINUTE, 0, 0)
+      const close = new Date(day)
+      close.setHours(BUSINESS_END_HOUR, BUSINESS_END_MINUTE, 0, 0)
+
+      const start = Math.max(open.getTime(), from.getTime())
+      const end = Math.min(close.getTime(), to.getTime())
+      if (end > start) total += end - start
+    }
+    day.setDate(day.getDate() + 1)
+  }
+
+  return total
+}
