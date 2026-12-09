@@ -63,10 +63,10 @@ const bucketChart = (buckets: Bucket[], color: string, opts: Parameters<typeof g
 function kpis(m: FortnightMetrics): string {
   const cards = [
     { v: m.completedCount, l: 'Εργασίες που ολοκληρώθηκαν', cls: 'good',
-      n: m.medianLeadDays === null ? '' : `οι μισές μέσα σε ${esc(days(m.medianLeadDays))}` },
+      n: m.medianLeadDays === null ? '' : `οι μισές ${m.medianLeadDays < 1 ? 'την ίδια ημέρα' : `μέσα σε ${esc(days(m.medianLeadDays))}`}` },
     { v: m.newTickets, l: 'Νέα tickets', cls: '', n: 'από την πλευρά σας' },
     { v: m.resolvedTickets, l: 'Tickets που επιλύθηκαν', cls: 'good',
-      n: m.newTickets > 0 ? `${Math.round((m.resolvedTickets / m.newTickets) * 100)}% των νέων` : '' },
+      n: m.newTickets > 0 ? `${m.resolvedOfNew} από τα ${m.newTickets} νέα` : '' },
     { v: m.waitingCount, l: 'Ερωτήματα σε αναμονή', cls: m.waitingCount > 0 ? 'bad' : 'good',
       n: m.waitingCount > 0 ? 'δείτε παρακάτω' : 'κανένα εκκρεμές' },
   ]
@@ -84,11 +84,11 @@ function summaryText(m: FortnightMetrics): string {
     ? `ολοκληρώσαμε <b>${m.completedCount} ${m.completedCount === 1 ? 'εργασία' : 'εργασίες'}</b>`
     : 'δεν έκλεισε κάποια εργασία'
   const tick = m.newTickets > 0
-    ? ` και επιλύσαμε <b>${m.resolvedTickets} από τα ${m.newTickets} tickets</b> που ανοίξατε`
+    ? ` και επιλύσαμε <b>${m.resolvedOfNew} από τα ${m.newTickets} tickets</b> που ανοίξατε`
     : ''
   parts.push(`<p>Στο διάστημα <b>${date(m.from)} – ${date(m.to)}</b> ${work}${tick}.${
     m.medianLeadDays !== null
-      ? ` Οι μισές από αυτές ολοκληρώθηκαν μέσα σε <b>${days(m.medianLeadDays)}</b> από τη στιγμή του αιτήματος.`
+      ? ` Οι μισές από αυτές ολοκληρώθηκαν ${m.medianLeadDays < 1 ? '<b>την ίδια ημέρα</b>' : `μέσα σε <b>${days(m.medianLeadDays)}</b>`} από τη στιγμή του αιτήματος.`
       : ''
   }</p>`)
 
@@ -296,8 +296,8 @@ function waitingSection(m: FortnightMetrics): string {
 function methodNotes(m: FortnightMetrics): string {
   return `<div class="box grey"><b>Σημειώσεις μεθόδου</b>
  Πηγή: η πλατφόρμα διαχείρισης του έργου, ${date(m.to)}. Διάστημα: ${date(m.from)}–${date(m.to)}
- (15 ημέρες). Περιλαμβάνονται εργασίες και tickets που άνοιξαν μέσα στον τελευταίο μήνα·
- παλαιότερες καταγραφές του αρχικού σχεδιασμού δεν προσμετρώνται. <b>Χρόνος υλοποίησης</b> = ημερολογιακές ημέρες από το άνοιγμα της εργασίας έως
+ (15 ημέρες). Στις ολοκληρωμένες εργασίες περιλαμβάνονται όσες άνοιξαν μέσα στον τελευταίο
+ μήνα· παλαιότερες καταγραφές του αρχικού σχεδιασμού δεν προσμετρώνται. <b>Χρόνος υλοποίησης</b> = ημερολογιακές ημέρες από το άνοιγμα της εργασίας έως
  την ολοκλήρωσή της. <b>Χρόνος απόκρισης</b> = εργάσιμος χρόνος 09:00–18:30, Δευτέρα έως
  Παρασκευή· οι αργίες δεν αφαιρούνται. <b>Ημέρες αναμονής</b> = ημερολογιακές ημέρες, γιατί η
  εκκρεμότητα δεν σταματά το Σαββατοκύριακο. <b>Αναπάντητο</b> = χωρίς καταγεγραμμένη απάντηση

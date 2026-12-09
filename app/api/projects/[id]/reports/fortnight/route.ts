@@ -4,9 +4,8 @@
  * Το έγγραφο προορίζεται για πελάτη, αλλά το κατεβάζει η ομάδα: περιέχει
  * στοιχεία για τον χρόνο απόκρισης του ίδιου του πελάτη και ονόματα
  * παραληπτών. Γι' αυτό εδώ — και μόνο εδώ — αποκλείονται οι λογαριασμοί
- * πελατών, ακόμη κι αν είναι μέλη του έργου.
+ * πελατών και προμηθευτών, ακόμη κι αν είναι μέλη του έργου.
  */
-import { auth } from '@/auth'
 import { htmlToPdf } from '@/lib/pdf'
 import { requireProjectReporter } from '@/lib/reports/access'
 import { loadFortnightData } from '@/lib/reports/fortnight/data'
@@ -22,7 +21,7 @@ const STATUS: Record<string, number> = {
   'Project not found': 404,
 }
 
-/** Λατινικό, ακίνδυνο για όνομα αρχείου· τα ελληνικά πάνε στο filename*. */
+/** Λατινικό, ακίνδυνο για όνομα αρχείου· τα ελληνικά δεν επιβιώνουν εδώ. */
 function slug(name: string): string {
   return (
     name
@@ -42,15 +41,13 @@ export async function GET(
   const { id } = await params
 
   try {
-    await requireProjectReporter(id)
+    const user = await requireProjectReporter(id)
+    if (user.userType !== 'employee') {
+      return new Response('Forbidden', { status: 403 })
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Forbidden'
     return new Response(message, { status: STATUS[message] ?? 403 })
-  }
-
-  const session = await auth()
-  if (session?.user?.userType === 'customer') {
-    return new Response('Forbidden', { status: 403 })
   }
 
   try {
@@ -61,7 +58,10 @@ export async function GET(
     const html = buildFortnightHtml({ project: data.project, metrics })
     const pdf = await htmlToPdf(html, `${data.project.name} · 15ήμερη αναφορά`)
 
-    const date = metrics.to.toISOString().slice(0, 10)
+    // Τοπική ημερομηνία, όπως παντού στο έγγραφο: το toISOString θα έδινε
+    // την προηγούμενη ημέρα σε λήψη μετά τα μεσάνυχτα ώρα Ελλάδας.
+    const d = metrics.to
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const name = `anafora-15imerou-${data.project.code ? slug(data.project.code) : slug(data.project.name)}-${date}.pdf`
 
     return new Response(new Uint8Array(pdf), {

@@ -202,3 +202,34 @@ test('το όριο προέλευσης είναι ο ένας μήνας', () 
   }))
   assert.equal(m.completedCount, 1)
 })
+
+test('«επιλύθηκαν από τα νέα» δεν ξεπερνά ποτέ τα νέα', () => {
+  const m = buildFortnightMetrics(input({
+    tickets: [
+      // Παλιό ticket που έκλεισε τώρα: μετράει στα επιλυμένα, όχι στα νέα.
+      ticket({ code: 'T1', createdAt: new Date(NOW.getTime() - 60 * D), resolvedAt: day(5), status: 'resolved' }),
+      ticket({ code: 'T2', createdAt: day(2), resolvedAt: day(4), status: 'resolved' }),
+    ],
+  }))
+  assert.equal(m.newTickets, 1)
+  assert.equal(m.resolvedTickets, 2)
+  assert.equal(m.resolvedOfNew, 1)
+})
+
+test('οι χρόνοι απόκρισης πελάτη αφορούν μόνο το διάστημα', () => {
+  const m = buildFortnightMetrics(input({
+    questions: [
+      // Απαντήθηκε πριν από μήνες: δεν περιγράφει το 15ήμερο.
+      question({ id: 'old', createdAt: new Date(NOW.getTime() - 90 * D), answeredAt: new Date(NOW.getTime() - 89 * D) }),
+      question({ id: 'now', createdAt: day(4, 10), answeredAt: day(4, 12) }),
+    ],
+  }))
+  assert.equal(m.customer.count, 1)
+})
+
+test('αναπάντητα ερωτήματα εμφανίζονται όσο παλιά κι αν είναι', () => {
+  const m = buildFortnightMetrics(input({
+    questions: [question({ id: 'old', createdAt: new Date(NOW.getTime() - 90 * D), answeredAt: null })],
+  }))
+  assert.equal(m.waitingCount, 1)
+})

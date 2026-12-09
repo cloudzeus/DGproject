@@ -49,11 +49,13 @@ export async function loadFortnightData(
   })
 
   // Ένα ticket ανήκει στο έργο είτε ανοίχτηκε από οθόνη του έργου, είτε
-  // μετατράπηκε σε εργασία του. Τα δύο σύνολα επικαλύπτονται — εξ ου το distinct.
+  // μετατράπηκε σε εργασία του.
   const ticketRows = await prisma.ticket.findMany({
     where: {
       OR: [{ originProjectId: projectId }, { task: { projectId } }],
-      createdAt: { gte: lookback },
+      // Το metrics δέχεται και ticket που άνοιξε παλιά αλλά έκλεισε μέσα στο
+      // διάστημα· χωρίς το δεύτερο σκέλος δεν θα έφτανε ποτέ εκεί.
+      AND: [{ OR: [{ createdAt: { gte: lookback } }, { resolvedAt: { gte: from } }] }],
     },
     select: {
       code: true,
@@ -92,7 +94,9 @@ export async function loadFortnightData(
 
   const [taskQuestions, customerQuestions] = await Promise.all([
     prisma.taskQuestion.findMany({
-      where: { task: { projectId } },
+      // Τα αναπάντητα όλα· τα απαντημένα μόνο του διαστήματος, όπως τα μετρά
+      // το metrics — αλλιώς φορτώνεται όλο το ιστορικό του έργου σε κάθε κλικ.
+      where: { task: { projectId }, OR: [{ answeredAt: null }, { answeredAt: { gte: from } }] },
       select: {
         id: true,
         question: true,
@@ -104,7 +108,7 @@ export async function loadFortnightData(
       },
     }),
     prisma.customerQuestion.findMany({
-      where: { projectId },
+      where: { projectId, OR: [{ answeredAt: null }, { answeredAt: { gte: from } }] },
       select: {
         id: true,
         question: true,
@@ -117,7 +121,11 @@ export async function loadFortnightData(
     }),
   ])
 
-  const displayName = (u: { name: string | null; email: string }): string => u.name ?? u.email
+  // Το User.name είναι προαιρετικό. Σε έγγραφο που φεύγει στον πελάτη δεν
+  // τυπώνεται ποτέ ολόκληρη εσωτερική διεύθυνση: κρατάμε μόνο το όνομα
+  // χρήστη πριν το @.
+  const displayName = (u: { name: string | null; email: string }): string =>
+    u.name?.trim() || u.email.split('@')[0]
 
   const questions: FortnightInput['questions'] = [...taskQuestions, ...customerQuestions].map((q) => ({
     id: q.id,

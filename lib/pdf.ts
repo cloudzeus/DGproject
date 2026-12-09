@@ -21,7 +21,15 @@ const FALLBACK_PATHS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ]
 
+let cachedPath: string | null = null
+
 function resolveExecutablePath(): string {
+  if (cachedPath) return cachedPath
+  cachedPath = findExecutablePath()
+  return cachedPath
+}
+
+function findExecutablePath(): string {
   const configured = process.env.PUPPETEER_EXECUTABLE_PATH?.trim()
   if (configured) return configured
 
@@ -55,10 +63,14 @@ export async function htmlToPdf(html: string, footerText: string): Promise<Buffe
   const browser = await puppeteer.launch({
     executablePath: resolveExecutablePath(),
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    protocolTimeout: 45_000,
   })
   try {
     const page = await browser.newPage()
-    await page.setContent(html, { waitUntil: 'load' })
+    // Το route έχει maxDuration 60s· καλύτερα να σκάσει εδώ με δικό μας
+    // μήνυμα παρά να κοπεί το αίτημα με τον Chromium ακόμη ανοιχτό.
+    page.setDefaultTimeout(30_000)
+    await page.setContent(html, { waitUntil: 'load', timeout: 30_000 })
     const pdf = await page.pdf({
       format: 'A4',
       printBackground: true,

@@ -4,12 +4,17 @@
 # requiring `npx` to download it on every cron invocation.
 
 [phases.setup]
-# chromium: παραγωγή PDF (lib/pdf.ts). dejavu_fonts: χωρίς πακέτο
-# γραμματοσειράς ο Chromium τυπώνει τα ελληνικά ως κουτάκια.
-nixPkgs = ['nodejs_22', 'mysql80', 'chromium', 'dejavu_fonts']
+# chromium: παραγωγή PDF (lib/pdf.ts). dejavu_fonts + fontconfig: χωρίς
+# γραμματοσειρά ΚΑΙ χωρίς fontconfig ο Chromium τυπώνει τα ελληνικά ως
+# κουτάκια — το nix εγκαθιστά τις γραμματοσειρές εκτός των διαδρομών που
+# σαρώνει το Debian, οπότε χρειάζονται και οι δύο.
+nixPkgs = ['nodejs_22', 'mysql80', 'chromium', 'dejavu_fonts', 'fontconfig']
 
 [phases.install]
 cmds = [
+  # Οι γραμματοσειρές του nix μπαίνουν στη διαδρομή που σαρώνει ο Chromium.
+  'mkdir -p /usr/share/fonts && cp -rn /nix/store/*-dejavu-fonts-*/share/fonts/* /usr/share/fonts/ 2>/dev/null || true',
+  'fc-cache -f 2>/dev/null || true',
   'npm ci',
   'npm install -g tsx@latest',
 ]

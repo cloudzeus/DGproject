@@ -39,8 +39,8 @@ export function hasTimeComponent(date: Date): boolean {
  * Εργάσιμος χρόνος σε ms μεταξύ δύο στιγμών: Δευτέρα–Παρασκευή, 09:00–18:30,
  * τοπική ώρα (ο server τρέχει σε Europe/Athens). Αργίες αγνοούνται.
  *
- * Το `businessDaysBetween` στο lib/reminders/question-reminders.ts κάνει την
- * ίδια παραδοχή σε ημέρες και μένει ανέπαφο — δύο ορισμοί, όχι τυχαία.
+ * Υπάρχει ξεχωριστός ορισμός σε ημέρες για τις υπενθυμίσεις· οι δύο μένουν
+ * χωριστοί επίτηδες, γιατί μετρούν διαφορετικά πράγματα.
  */
 export function businessMsBetween(from: Date, to: Date): number {
   if (to.getTime() <= from.getTime()) return 0

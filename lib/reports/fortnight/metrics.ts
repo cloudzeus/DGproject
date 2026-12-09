@@ -101,6 +101,8 @@ export type FortnightMetrics = {
   tickets: TicketRow[]
   newTickets: number
   resolvedTickets: number
+  /** Από τα νέα tickets του διαστήματος, πόσα έχουν ήδη κλείσει. */
+  resolvedOfNew: number
   ticketStatusCounts: Bucket[]
   ticketResolveBuckets: Bucket[]
   team: ResponseStats
@@ -224,6 +226,12 @@ export function buildFortnightMetrics(input: FortnightInput): FortnightMetrics {
     .filter((t) => inWindow(t.resolvedAt))
     .map((t) => calendarDays(t.createdAt, t.resolvedAt as Date))
 
+  // Δύο διαφορετικοί πληθυσμοί: «επιλύθηκαν» μετράει και παλιά tickets που
+  // έκλεισαν τώρα, ενώ «νέα» μόνο όσα άνοιξαν στο διάστημα. Για τη φράση
+  // «X από τα Y που ανοίξατε» χρειάζεται η τομή, αλλιώς το X ξεπερνά το Y.
+  const newTickets = visibleTickets.filter((t) => inWindow(t.createdAt))
+  const resolvedOfNew = newTickets.filter((t) => t.resolvedAt !== null).length
+
   // ── Απόκριση ομάδας: έως την πρώτη ΑΝΘΡΩΠΙΝΗ ενέργεια ───────────────
   const teamDurations = visibleTickets
     .filter((t) => t.firstHumanActionAt !== null)
@@ -232,7 +240,10 @@ export function buildFortnightMetrics(input: FortnightInput): FortnightMetrics {
 
   // ── Απόκριση πελάτη ─────────────────────────────────────────────────
   const customerQuestions = input.questions.filter((q) => q.askedToIsCustomer)
-  const answered = customerQuestions.filter((q) => q.answeredAt !== null)
+  // Οι χρόνοι απόκρισης περιγράφουν το διάστημα, όπως και της ομάδας: μια
+  // παλιά αργοπορία δεν βαραίνει για πάντα. Τα αναπάντητα, αντίθετα,
+  // εμφανίζονται όλα — εκκρεμούν ανεξάρτητα από το πότε τέθηκαν.
+  const answered = customerQuestions.filter((q) => inWindow(q.answeredAt))
   const unanswered = customerQuestions.filter((q) => q.answeredAt === null)
   const customerDurations = answered.map((q) =>
     businessMsBetween(q.createdAt, q.answeredAt as Date),
@@ -283,7 +294,8 @@ export function buildFortnightMetrics(input: FortnightInput): FortnightMetrics {
       [1, 3.000001, 7.000001],
     ),
     tickets,
-    newTickets: visibleTickets.filter((t) => inWindow(t.createdAt)).length,
+    newTickets: newTickets.length,
+    resolvedOfNew,
     resolvedTickets: resolveDays.length,
     ticketStatusCounts,
     ticketResolveBuckets: bucketize(

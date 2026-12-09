@@ -1,7 +1,5 @@
 'use server';
 
-import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/mailgun';
 import { buildProjectReportHtml, loadProjectForReport } from '@/lib/project-report';
 import { buildProjectReportAnalytics } from '@/lib/project-report-analytics';

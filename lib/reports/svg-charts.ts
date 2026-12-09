@@ -58,6 +58,9 @@ export function groupedBars(
     return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img"></svg>`
   }
   const top = safeMax(series.flatMap((s) => s.v), max)
+  // Με top=1 και ticks=4 ο άξονας θα έγραφε 0, 0, 1, 1, 1 — μία γραμμή ανά
+  // ακέραια μονάδα όταν οι μονάδες είναι λιγότερες από τις γραμμές.
+  const steps = Math.max(1, Math.min(ticks, Math.ceil(top)))
   const pw = w - gl - 6
   const ph = h - gt - gb
   const y0 = gt + ph
@@ -65,10 +68,10 @@ export function groupedBars(
   const bw = Math.max(2, Math.min(22, (band - 10) / series.length))
   let o = ''
 
-  for (let i = 0; i <= ticks; i++) {
-    const y = y0 - (ph * i) / ticks
+  for (let i = 0; i <= steps; i++) {
+    const y = y0 - (ph * i) / steps
     o += `<line x1="${gl}" y1="${y.toFixed(1)}" x2="${w - 6}" y2="${y.toFixed(1)}" stroke="${i ? CHART_COLORS.grid : CHART_COLORS.base}" stroke-width="1"/>`
-    o += `<text x="${gl - 5}" y="${(y + 3).toFixed(1)}" fill="${CHART_COLORS.ink2}" font-size="8" text-anchor="end">${Math.round((top * i) / ticks)}</text>`
+    o += `<text x="${gl - 5}" y="${(y + 3).toFixed(1)}" fill="${CHART_COLORS.ink2}" font-size="8" text-anchor="end">${Math.round((top * i) / steps)}</text>`
   }
 
   cats.forEach((c, ci) => {
