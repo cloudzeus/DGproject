@@ -6,28 +6,10 @@ import { sendEmail } from '@/lib/mailgun';
 import { buildProjectReportHtml, loadProjectForReport } from '@/lib/project-report';
 import { buildProjectReportAnalytics } from '@/lib/project-report-analytics';
 import { generateProjectReportNarrative } from '@/lib/project-report-ai';
+import { requireProjectReporter } from '@/lib/reports/access';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function requireProjectReporter(projectId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error('Unauthorized');
-  const role = session.user.role;
-  if (role === 'viewer') throw new Error('Forbidden');
-  if (role === 'admin' || role === 'manager') return session.user;
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
-    select: { ownerId: true },
-  });
-  if (!project) throw new Error('Project not found');
-  if (project.ownerId !== session.user.id) {
-    const member = await prisma.projectMember.findUnique({
-      where: { projectId_userId: { projectId, userId: session.user.id } },
-    });
-    if (!member) throw new Error('Forbidden');
-  }
-  return session.user;
-}
 
 export async function sendProjectReport(
   projectId: string,
