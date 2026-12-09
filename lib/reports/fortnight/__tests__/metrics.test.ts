@@ -170,13 +170,35 @@ test('διάμεσος χρόνος υλοποίησης, ανθεκτικός �
   const lead = (d: number) => task({
     id: String(d), createdAt: new Date(done.getTime() - d * D), completedAt: done,
   })
-  // Τρεις γρήγορες και μία εργασία που περίμενε μήνες: ο μέσος όρος εκτοξεύεται,
-  // ο διάμεσος μένει αντιπροσωπευτικός.
-  const m = buildFortnightMetrics(input({ tasks: [lead(0), lead(1), lead(2), lead(120)] }))
+  // Τρεις γρήγορες και μία εργασία που περίμενε σχεδόν έναν μήνα: ο μέσος όρος
+  // εκτοξεύεται, ο διάμεσος μένει αντιπροσωπευτικός.
+  const m = buildFortnightMetrics(input({ tasks: [lead(0), lead(1), lead(2), lead(25)] }))
   assert.equal(m.medianLeadDays, 1.5)
-  assert.equal(m.averageLeadDays, 30.8)
+  assert.equal(m.averageLeadDays, 7)
 })
 
 test('χωρίς ολοκληρωμένες, ο διάμεσος είναι null', () => {
   assert.equal(buildFortnightMetrics(input()).medianLeadDays, null)
+})
+
+test('εργασία που άνοιξε πριν από τον τελευταίο μήνα δεν μετριέται ως ολοκληρωμένη', () => {
+  // Οι εργασίες της αρχικής πρότασης έμειναν ανοιχτές όσο ο πελάτης δεν
+  // χρησιμοποιούσε το σύστημα· αν κλείσουν τώρα, δεν είναι έργο του 15ημέρου.
+  const m = buildFortnightMetrics(input({
+    tasks: [
+      task({ id: 'old', title: 'Αρχική καταγραφή', createdAt: new Date(NOW.getTime() - 120 * D), completedAt: day(5) }),
+      task({ id: 'new', title: 'Αίτημα του 15ημέρου', createdAt: day(1), completedAt: day(5) }),
+    ],
+  }))
+  assert.equal(m.completedCount, 1)
+  assert.equal(m.completed[0].title, 'Αίτημα του 15ημέρου')
+  assert.equal(m.medianLeadDays, 4)
+})
+
+test('το όριο προέλευσης είναι ο ένας μήνας', () => {
+  const justInside = new Date(NOW.getTime() - 29 * D)
+  const m = buildFortnightMetrics(input({
+    tasks: [task({ id: 'edge', createdAt: justInside, completedAt: day(5) })],
+  }))
+  assert.equal(m.completedCount, 1)
 })

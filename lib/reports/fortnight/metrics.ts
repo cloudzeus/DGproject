@@ -14,6 +14,14 @@ import { mean, median } from '@/lib/reports/shared'
 
 export const WINDOW_DAYS = 15
 
+/**
+ * Πόσο πίσω μπορεί να έχει ανοίξει μια εργασία για να μετρήσει ως έργο του
+ * 15ημέρου. Χωρίς αυτό το όριο, οι εργασίες που καταγράφηκαν με τη σύσταση
+ * του έργου και έμειναν ανοιχτές όσο ο πελάτης δεν χρησιμοποιούσε το σύστημα
+ * εμφανίζονται ως «ολοκληρώθηκαν τώρα», με χρόνο υλοποίησης μηνών.
+ */
+export const ORIGIN_DAYS = 30
+
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
 /** Μία εργάσιμη ημέρα: 09:00–18:30. */
@@ -153,7 +161,10 @@ export function buildFortnightMetrics(input: FortnightInput): FortnightMetrics {
     d !== null && d.getTime() >= from.getTime() && d.getTime() <= to.getTime()
 
   // ── Εργασίες ────────────────────────────────────────────────────────
-  const shared = input.tasks.filter((t) => t.visibility === 'shared')
+  const originFrom = new Date(to.getTime() - ORIGIN_DAYS * DAY_MS)
+  const shared = input.tasks.filter(
+    (t) => t.visibility === 'shared' && t.createdAt.getTime() >= originFrom.getTime(),
+  )
   const completedTasks = shared.filter((t) => t.status === 'done' && inWindow(t.completedAt))
 
   const completed: CompletedTask[] = completedTasks
