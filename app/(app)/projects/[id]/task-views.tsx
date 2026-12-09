@@ -15,11 +15,12 @@ import {
 } from '@dnd-kit/core';
 import {
   Add16Filled, Edit20Regular, Delete20Regular, CheckmarkCircle20Regular,
+  DocumentPdf20Regular,
 } from '@fluentui/react-icons';
 import { AvatarStack } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatDate, statusLabel } from '@/lib/utils';
+import { cn, formatDate, statusLabel } from '@/lib/utils';
 import {
   TaskForm,
   TaskModal,
@@ -35,6 +36,7 @@ import { Gantt, type GanttTask, type GanttZoom } from '@/components/gantt/gantt'
 import { uploadFileWithProgress } from '@/lib/upload-client';
 import { ChevronLeft20Regular, ChevronRight20Regular } from '@fluentui/react-icons';
 import { SpentTimeBadge } from './spent-time-badge';
+import { WaitingOnCustomerBadge } from './waiting-badge';
 import {
   ResolutionDialog,
   checkResolutionPrompt,
@@ -266,6 +268,7 @@ export function ListView({ projectId, projectCode, tasks, members, canEdit, proj
               estimatedHours={t.estimatedHours}
               size="xs"
             />
+            <WaitingOnCustomerBadge questions={t.questions} size="xs" />
             {t.estimatedHours !== null && (
               <span className="text-xs text-fluent-neutral-60 w-16 text-right tabular-nums">{t.estimatedHours}h</span>
             )}
@@ -751,10 +754,12 @@ export function TimelineView({
 }
 
 export function ReportsView({
+  projectId,
   tasks,
   members,
   regressionCount,
 }: {
+  projectId: string;
   tasks: TaskRow[];
   members?: TaskAssigneeOption[];
   regressionCount?: number;
@@ -803,6 +808,26 @@ export function ReportsView({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* Απλός σύνδεσμος, όχι fetch: η λήψη μένει στον browser, που δείχνει
+          πρόοδο και σφάλμα μόνος του — και ένα blob στη μνήμη δεν χρειάζεται. */}
+      <div className="lg:col-span-3">
+        <a
+          href={`/api/projects/${projectId}/reports/fortnight`}
+          download
+          className={cn(
+            'inline-flex items-center justify-center gap-2 h-9 px-4 text-sm font-semibold rounded-md',
+            'bg-fluent-blue-500 text-white hover:bg-fluent-blue-600 active:bg-fluent-blue-700',
+            'shadow-fluent-2 transition-all duration-150 select-none active:scale-[0.98]',
+          )}
+        >
+          <DocumentPdf20Regular />
+          15ήμερη αναφορά (PDF)
+        </a>
+        <div className="mt-1.5 text-xs text-fluent-neutral-60">
+          Πρόοδος των τελευταίων 15 ημερών, για αποστολή στον πελάτη.
+        </div>
+      </div>
+
       <StatCard label="Σύνολο εργασιών" value={String(stats.total)} />
       <StatCard label="Ολοκληρωμένες" value={`${stats.done} / ${stats.total}`} sub={`${stats.completionPct}%`} />
       <StatCard label="Ποσοστό προόδου" value={`${stats.completionPct}%`} />
@@ -1501,6 +1526,7 @@ function StaticBoardCard({
           estimatedHours={task.estimatedHours}
           size="xs"
         />
+        <WaitingOnCustomerBadge questions={task.questions} size="xs" />
         {onComplete && !isOverlay && (
           <button
             type="button"

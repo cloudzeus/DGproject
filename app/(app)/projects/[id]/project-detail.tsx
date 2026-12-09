@@ -520,6 +520,7 @@ export function ProjectDetail({
         {tab === 'history' && !isCustomer && <ProjectHistoryTab entries={historyEntries} />}
         {tab === 'reports' && !isCustomer && (
           <ReportsView
+            projectId={project.id}
             tasks={project.tasks}
             members={projectMembers}
             regressionCount={regressionCount}
