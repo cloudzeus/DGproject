@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Ο Chromium φορτώνεται στον server· το bundling του θα έσπαγε το require.
+  serverExternalPackages: ['puppeteer-core'],
   experimental: {
     serverActions: {
       // Attachment uploads now go through Route Handlers (not server actions),

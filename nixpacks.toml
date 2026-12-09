@@ -4,7 +4,9 @@
 # requiring `npx` to download it on every cron invocation.
 
 [phases.setup]
-nixPkgs = ['nodejs_22', 'mysql80']
+# chromium: παραγωγή PDF (lib/pdf.ts). dejavu_fonts: χωρίς πακέτο
+# γραμματοσειράς ο Chromium τυπώνει τα ελληνικά ως κουτάκια.
+nixPkgs = ['nodejs_22', 'mysql80', 'chromium', 'dejavu_fonts']
 
 [phases.install]
 cmds = [

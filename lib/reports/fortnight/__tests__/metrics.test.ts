@@ -164,3 +164,19 @@ test('κενή είσοδος δεν παράγει NaN ούτε Infinity', () =
   assert.ok(!JSON.stringify(m).includes('null,"count":null'))
   assert.ok(!/NaN|Infinity/.test(JSON.stringify(m)))
 })
+
+test('διάμεσος χρόνος υλοποίησης, ανθεκτικός σε παλιές εργασίες', () => {
+  const done = day(8, 10)
+  const lead = (d: number) => task({
+    id: String(d), createdAt: new Date(done.getTime() - d * D), completedAt: done,
+  })
+  // Τρεις γρήγορες και μία εργασία που περίμενε μήνες: ο μέσος όρος εκτοξεύεται,
+  // ο διάμεσος μένει αντιπροσωπευτικός.
+  const m = buildFortnightMetrics(input({ tasks: [lead(0), lead(1), lead(2), lead(120)] }))
+  assert.equal(m.medianLeadDays, 1.5)
+  assert.equal(m.averageLeadDays, 30.8)
+})
+
+test('χωρίς ολοκληρωμένες, ο διάμεσος είναι null', () => {
+  assert.equal(buildFortnightMetrics(input()).medianLeadDays, null)
+})

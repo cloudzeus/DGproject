@@ -86,6 +86,8 @@ export type FortnightMetrics = {
   completed: CompletedTask[]
   completedCount: number
   averageLeadDays: number | null
+  /** Πιο αντιπροσωπευτικός από τον μέσο όρο: μία παλιά εργασία δεν τον μετακινεί. */
+  medianLeadDays: number | null
   dailyFlow: { label: string; opened: number; closed: number }[]
   leadBuckets: Bucket[]
   tickets: TicketRow[]
@@ -262,6 +264,7 @@ export function buildFortnightMetrics(input: FortnightInput): FortnightMetrics {
     completed,
     completedCount: completed.length,
     averageLeadDays: nullableRound1(mean(rawLeads)),
+    medianLeadDays: nullableRound1(median(rawLeads)),
     dailyFlow,
     leadBuckets: bucketize(
       rawLeads,

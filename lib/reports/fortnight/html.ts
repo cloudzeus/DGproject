@@ -21,11 +21,19 @@ const esc = (s: unknown): string =>
 const num = (n: number, digits = 1): string =>
   n.toFixed(digits).replace(/\.0$/, '').replace('.', ',')
 
+/**
+ * Ένα ερώτημα μπορεί να είναι ολόκληρη λίστα σημείων· άκοπο θα έπιανε σελίδα
+ * μόνο του. Το πλήρες κείμενο υπάρχει στην πύλη, όπου η αναφορά παραπέμπει.
+ */
+const QUESTION_MAX = 500
+const trim = (s: string): string =>
+  s.length <= QUESTION_MAX ? s : s.slice(0, QUESTION_MAX).trimEnd() + '…'
+
 const date = (d: Date): string => `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
 const shortDate = (d: Date): string => `${d.getDate()}/${d.getMonth() + 1}`
 
 const days = (n: number): string =>
-  n < 1 ? 'ίδια ημέρα' : `${num(n)} ${n < 2 ? 'ημέρα' : 'ημέρες'}`
+  n < 1 ? 'ίδια ημέρα' : `${num(n)} ${n === 1 ? 'ημέρα' : 'ημέρες'}`
 
 const STATUS_COLOR: Record<string, string> = {
   ok: C.good, prog: C.blue, wait: C.warn, recv: C.ink2,
@@ -55,7 +63,7 @@ const bucketChart = (buckets: Bucket[], color: string, opts: Parameters<typeof g
 function kpis(m: FortnightMetrics): string {
   const cards = [
     { v: m.completedCount, l: 'Εργασίες που ολοκληρώθηκαν', cls: 'good',
-      n: m.averageLeadDays === null ? '' : `μ.ό. ${num(m.averageLeadDays)} ημέρες η καθεμία` },
+      n: m.medianLeadDays === null ? '' : `οι μισές μέσα σε ${esc(days(m.medianLeadDays))}` },
     { v: m.newTickets, l: 'Νέα tickets', cls: '', n: 'από την πλευρά σας' },
     { v: m.resolvedTickets, l: 'Tickets που επιλύθηκαν', cls: 'good',
       n: m.newTickets > 0 ? `${Math.round((m.resolvedTickets / m.newTickets) * 100)}% των νέων` : '' },
@@ -79,8 +87,8 @@ function summaryText(m: FortnightMetrics): string {
     ? ` και επιλύσαμε <b>${m.resolvedTickets} από τα ${m.newTickets} tickets</b> που ανοίξατε`
     : ''
   parts.push(`<p>Στο διάστημα <b>${date(m.from)} – ${date(m.to)}</b> ${work}${tick}.${
-    m.averageLeadDays !== null
-      ? ` Ο μέσος χρόνος υλοποίησης ήταν <b>${num(m.averageLeadDays)} ημέρες</b> από τη στιγμή του αιτήματος.`
+    m.medianLeadDays !== null
+      ? ` Οι μισές από αυτές ολοκληρώθηκαν μέσα σε <b>${days(m.medianLeadDays)}</b> από τη στιγμή του αιτήματος.`
       : ''
   }</p>`)
 
@@ -260,7 +268,7 @@ function responseSection(m: FortnightMetrics): string {
 function waitingSection(m: FortnightMetrics): string {
   if (m.waitingCount === 0) return ''
   const rows = m.waiting
-    .map((w) => `<tr><td>${esc(w.question)}</td><td>${esc(w.askedByName)}</td><td><b>${esc(w.askedToName)}</b></td><td class="n${w.waitingDays >= 10 ? ' red' : ''}">${w.waitingDays}</td><td class="sub2">${w.blockingTask ? esc(w.blockingTask) : '—'}</td></tr>`)
+    .map((w) => `<tr><td>${esc(trim(w.question))}</td><td>${esc(w.askedByName)}</td><td><b>${esc(w.askedToName)}</b></td><td class="n${w.waitingDays >= 10 ? ' red' : ''}">${w.waitingDays}</td><td class="sub2">${w.blockingTask ? esc(w.blockingTask) : '—'}</td></tr>`)
     .join('')
 
   const byRecipient = m.waitingByRecipient.length > 0
@@ -278,7 +286,7 @@ function waitingSection(m: FortnightMetrics): string {
  καταγεγραμμένη στο σύστημα. Δεν είναι υπενθύμιση παραπόνου: τα συγκεντρώνουμε εδώ γιατί το
  καθένα κρατά μια εργασία που είναι κατά τα άλλα έτοιμη, και μία σύντομη απάντηση αρκεί για να
  προχωρήσει. Αν κάποιο απαντήθηκε τηλεφωνικά ή σε σύσκεψη, πείτε μας και το κλείνουμε αμέσως.</p>
- <table><thead><tr><th>Ερώτημα</th><th style="width:24mm">Ζητήθηκε από</th><th style="width:28mm">Προς</th><th class="n" style="width:16mm">Ημέρες αναμονής</th><th style="width:40mm">Κρατά την εργασία</th></tr></thead><tbody>${rows}</tbody></table>
+ <table class="splittable"><thead><tr><th>Ερώτημα</th><th style="width:24mm">Ζητήθηκε από</th><th style="width:28mm">Προς</th><th class="n" style="width:16mm">Ημέρες αναμονής</th><th style="width:40mm">Κρατά την εργασία</th></tr></thead><tbody>${rows}</tbody></table>
  ${byRecipient}
  <div class="box amber"><b>Προτεινόμενο επόμενο βήμα</b>
  Αν σας εξυπηρετεί, μια σύντομη κλήση αρκεί για να κλείσουν όλα μαζί. Εναλλακτικά απαντήστε
@@ -305,6 +313,7 @@ body{margin:0;font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#19
 section{break-inside:auto} h2{break-after:avoid}
 .fig,.box,.kpis,.two{break-inside:avoid}
 table{break-inside:auto} tr{break-inside:avoid}
+.splittable tr{break-inside:auto}
 h1{font-size:16.5pt;margin:0 0 1mm;letter-spacing:-.2pt}
 h2{font-size:11pt;margin:0 0 2.2mm;padding-bottom:1.2mm;border-bottom:1.5px solid #191919}
 h3{font-size:9.4pt;margin:3.6mm 0 1.4mm}
