@@ -258,8 +258,8 @@ async function triageChat(system: string, user: string): Promise<string> {
   const maxTokens = Number(process.env.TRIAGE_MAX_TOKENS || 8192)
 
   if (provider === 'claude' || provider === 'anthropic') {
-    const apiKey = process.env.ANTHROPIC_API_KEY
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set')
+    const apiKey = process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY (or CLAUDE_API_KEY) not set')
     // Claude Opus 5.5 (default) runs adaptive thinking automatically and rejects
     // `temperature`; JSON is requested in the system prompt and parsed by the caller.
     const res = await fetch(process.env.ANTHROPIC_API_URL || 'https://api.anthropic.com/v1/messages', {
