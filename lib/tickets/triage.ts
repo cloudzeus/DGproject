@@ -5,14 +5,19 @@ import { findSimilarTasks, findKnowledgeEntries } from '@/lib/tickets/similar'
 import { formatProjectHistory, formatTicketThread, loadProjectHistory, resolveTicketProjectId, ticketThreadSelect } from '@/lib/tickets/project-history'
 
 /**
- * DeepSeek-powered ticket triage (spec §4):
- * rewrites the ticket technically (Greek), classifies it, and suggests a
- * project + assignee based on active projects, similar tasks, the knowledge
- * base and current user load.
+ * AI ticket triage (spec §4): rewrites the ticket technically (Greek),
+ * classifies it, and suggests a project + assignee based on active projects,
+ * similar tasks, the knowledge base and current user load.
+ *
+ * Provider is configurable via TRIAGE_LLM_PROVIDER (default: `claude`, the
+ * Anthropic Messages API, model `claude-opus-5-5` — chosen for quality; earlier
+ * runs used deepseek-chat which gave poor results). Fallbacks: `deepseek`,
+ * `azure-openai`, `openrouter`. See triageChat() below.
  *
  * GDPR: the reporter's email/name are NEVER sent to the LLM, and emails/
- * phone-like strings inside the body are masked (DeepSeek hosts in China —
- * same policy as lib/llm/providers/deepseek.ts).
+ * phone-like strings inside the body are masked. Note the chosen provider's
+ * data residency differs (Anthropic = US; DeepSeek = China) — masking applies
+ * either way; pick the provider per your data policy.
  *
  * Never throws — on failure the ticket lands in `triaged` with aiError set,
  * so admins can always triage manually. Notifications go out either way.
@@ -136,10 +141,6 @@ async function runLlmTriage(ticket: {
   task: { projectId: string } | null
   source: { name: string; defaultProjectId: string | null }
 }): Promise<TriageSuggestion> {
-  const apiKey = process.env.DEEPSEEK_API_KEY
-  const apiUrl = process.env.DEEPSEEK_API_URL || 'https://api.deepseek.com/v1/chat/completions'
-  if (!apiKey) throw new Error('DEEPSEEK_API_KEY not set')
-
   const originProjectId = resolveTicketProjectId(ticket)
   const [projects, employees, history] = await Promise.all([
     prisma.project.findMany({
@@ -202,28 +203,7 @@ ${employees.map((e) => {
 
 Απάντησε με το JSON. Κρίνε πρώτα αν είναι σαφές το ζητούμενο.`
 
-  const res = await fetch(apiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userMsg },
-      ],
-      response_format: { type: 'json_object' },
-      temperature: 0.2,
-      max_tokens: 3072,
-    }),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(90_000),
-  })
-  if (!res.ok) {
-    const body = await res.text().catch(() => '')
-    throw new Error(`DeepSeek error ${res.status}: ${body.slice(0, 300)}`)
-  }
-  const data = (await res.json()) as { choices: Array<{ message: { content: string } }> }
-  const raw = data.choices?.[0]?.message?.content ?? ''
+  const raw = await triageChat(SYSTEM_PROMPT, userMsg)
   const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')) as Record<string, unknown>
 
   // Uncertain or missing intent must not become a technical diagnosis.
@@ -267,4 +247,101 @@ ${employees.map((e) => {
     reasoning: String(parsed.reasoning ?? '').slice(0, 4000),
     confidence,
   }
+}
+
+// ─── Provider-aware chat ───────────────────────────────────────────────
+// Default: Claude API (Anthropic Messages). Fallbacks (deepseek | azure-openai |
+// openrouter) stay available via TRIAGE_LLM_PROVIDER for cost / data-residency.
+// Returns the raw assistant text (a JSON string); the caller parses + validates.
+async function triageChat(system: string, user: string): Promise<string> {
+  const provider = (process.env.TRIAGE_LLM_PROVIDER || 'claude').toLowerCase()
+  const maxTokens = Number(process.env.TRIAGE_MAX_TOKENS || 8192)
+
+  if (provider === 'claude' || provider === 'anthropic') {
+    const apiKey = process.env.ANTHROPIC_API_KEY
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set')
+    // Claude Opus 5.5 (default) runs adaptive thinking automatically and rejects
+    // `temperature`; JSON is requested in the system prompt and parsed by the caller.
+    const res = await fetch(process.env.ANTHROPIC_API_URL || 'https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': process.env.ANTHROPIC_API_VERSION || '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: process.env.TRIAGE_CLAUDE_MODEL || 'claude-opus-5-5',
+        max_tokens: maxTokens,
+        system,
+        messages: [{ role: 'user', content: user }],
+      }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(120_000),
+    })
+    if (!res.ok) {
+      const body = await res.text().catch(() => '')
+      throw new Error(`Claude error ${res.status}: ${body.slice(0, 300)}`)
+    }
+    const data = (await res.json()) as {
+      stop_reason?: string
+      stop_details?: { category?: string } | null
+      content?: Array<{ type: string; text?: string }>
+    }
+    if (data.stop_reason === 'refusal') {
+      throw new Error(`Claude refused the request (${data.stop_details?.category ?? 'unknown'})`)
+    }
+    const text = (data.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('').trim()
+    if (!text) throw new Error('Claude returned empty content')
+    return text
+  }
+
+  // OpenAI-compatible fallbacks (same wire shape as lib/ai/task-merge-llm.ts)
+  let endpoint: string
+  let model: string
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (provider === 'deepseek') {
+    const key = process.env.DEEPSEEK_API_KEY
+    if (!key) throw new Error('DEEPSEEK_API_KEY not set')
+    endpoint = process.env.DEEPSEEK_API_URL || 'https://api.deepseek.com/v1/chat/completions'
+    model = process.env.DEEPSEEK_TRIAGE_MODEL || process.env.DEEPSEEK_MODEL || 'deepseek-chat'
+    headers.Authorization = `Bearer ${key}`
+  } else if (provider === 'openrouter') {
+    const key = process.env.OPENROUTER_API_KEY
+    if (!key) throw new Error('OPENROUTER_API_KEY not set')
+    endpoint = process.env.OPENROUTER_API_URL || 'https://openrouter.ai/api/v1/chat/completions'
+    model = process.env.OPENROUTER_TRIAGE_MODEL || process.env.OPENROUTER_MODEL || ''
+    if (!model) throw new Error('Set OPENROUTER_TRIAGE_MODEL (e.g. a strong Claude/GPT model)')
+    headers.Authorization = `Bearer ${key}`
+  } else if (provider === 'azure-openai') {
+    const key = process.env.AZURE_OPENAI_API_KEY
+    const base = (process.env.AZURE_OPENAI_ENDPOINT || '').replace(/\/$/, '')
+    model = process.env.AZURE_OPENAI_TRIAGE_DEPLOYMENT || process.env.AZURE_OPENAI_DEPLOYMENT || ''
+    if (!key || !base || !model) throw new Error('Set AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_(TRIAGE_)DEPLOYMENT')
+    endpoint = `${base}/openai/deployments/${model}/chat/completions?api-version=${process.env.AZURE_OPENAI_API_VERSION || '2024-08-01-preview'}`
+    headers['api-key'] = key
+    headers.Authorization = `Bearer ${key}`
+  } else {
+    throw new Error(`Unsupported TRIAGE_LLM_PROVIDER: ${provider}`)
+  }
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+      response_format: { type: 'json_object' },
+      temperature: 0.2,
+      max_tokens: maxTokens,
+    }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(`${provider} error ${res.status}: ${body.slice(0, 300)}`)
+  }
+  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
+  const raw = data.choices?.[0]?.message?.content ?? ''
+  if (!raw) throw new Error(`${provider} returned empty content`)
+  return raw
 }
