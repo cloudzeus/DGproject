@@ -6,6 +6,8 @@ import { attachmentToMcpResult } from "./attachments.mjs";
 const agentKey = z.string().regex(/^[a-z0-9][a-z0-9._-]{1,48}$/, "Use 2-49 lowercase letters, digits, dots, underscores, or hyphens.");
 const taskStatus = z.enum(["backlog", "todo", "in_progress", "review", "done"]);
 const taskPriority = z.enum(["low", "medium", "high", "urgent"]);
+const ticketStatus = z.enum(["new", "analyzing", "triaged", "converted", "resolved", "closed", "rejected", "needs_info", "merged"]);
+const ticketCategory = z.enum(["bug", "feature", "support", "question", "billing", "other"]);
 
 export function createMcpServer(service) {
   const server = new McpServer({ name: "a-sisyphus-project-tasks", version: "1.0.0" });
@@ -191,6 +193,43 @@ export function createMcpServer(service) {
     cc: z.array(z.string().trim().email()).max(20).default([]),
     subject: z.string().trim().min(1).max(500).optional(),
   }, (args) => service.sendTaskResolutionEmail(args));
+
+  // ─── Tickets & questions (Phase 7 extension) ──────────────────────────
+  register("list_tickets", "List support tickets with their AI-triage suggestion. Filter by status, category, or project.", {
+    status: ticketStatus.optional(),
+    category: ticketCategory.optional(),
+    project_id: z.string().min(1).optional(),
+    limit: z.number().int().min(1).max(200).default(50),
+  }, (args) => service.listTickets(args));
+
+  register("get_ticket", "Get one ticket in full: original body, the in/out message thread, events, requirements, attachments, AI triage and the linked task (if converted).", {
+    ticket_id: z.string().min(1),
+  }, (args) => service.getTicket(args));
+
+  register("list_task_questions", "List directed Q&A on a task. Set unanswered=true for only the open questions.", {
+    task_id: z.string().min(1),
+    unanswered: z.boolean().default(false),
+  }, (args) => service.listTaskQuestions(args));
+
+  register("answer_task_question", "Answer a directed task question as the configured operator. Writes to the PMS and clears reminders.", {
+    question_id: z.string().min(1),
+    answer: z.string().min(1).max(10000),
+  }, (args) => service.answerTaskQuestion(args));
+
+  register("list_customer_questions", "List customer questions on a project. Set unanswered=true for only the open ones.", {
+    project_id: z.string().min(1),
+    unanswered: z.boolean().default(false),
+  }, (args) => service.listCustomerQuestions(args));
+
+  register("answer_customer_question", "Answer a customer question as the configured operator. Writes to the PMS and clears reminders.", {
+    question_id: z.string().min(1),
+    answer: z.string().min(1).max(10000),
+  }, (args) => service.answerCustomerQuestion(args));
+
+  register("search_knowledge", "Search the knowledge base (prior resolved problems + solutions) by keyword.", {
+    query: z.string().min(1).max(500),
+    limit: z.number().int().min(1).max(50).default(10),
+  }, (args) => service.searchKnowledge(args));
 
   return server;
 }

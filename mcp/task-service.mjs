@@ -738,6 +738,114 @@ export class TaskService {
       },
     });
   }
+
+  // ─── Tickets (read-only) ────────────────────────────────────────────────
+  async listTickets({ status, category, project_id, limit = 50 } = {}) {
+    return this.prisma.ticket.findMany({
+      where: {
+        ...(status ? { status } : {}),
+        ...(category ? { aiCategory: category } : {}),
+        ...(project_id ? { OR: [{ originProjectId: project_id }, { task: { projectId: project_id } }] } : {}),
+      },
+      select: {
+        id: true, code: true, subject: true, status: true, priority: true,
+        reporterName: true, originUrl: true, taskId: true, originProjectId: true,
+        aiTitle: true, aiCategory: true, aiPriority: true, aiConfidence: true, aiError: true,
+        createdAt: true, updatedAt: true,
+        source: { select: { name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(Math.max(1, Number(limit) || 50), 200),
+    });
+  }
+
+  async getTicket({ ticket_id }) {
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id: ticket_id },
+      include: {
+        source: { select: { name: true } },
+        originProject: { select: { id: true, name: true, projectCode: true } },
+        task: { select: { id: true, title: true, status: true, projectId: true } },
+        messages: { orderBy: { createdAt: "asc" } },
+        events: { orderBy: { createdAt: "asc" } },
+        requirements: true,
+        attachments: true,
+      },
+    });
+    assertCondition(ticket, "TICKET_NOT_FOUND", `Ticket '${ticket_id}' was not found.`);
+    return ticket;
+  }
+
+  // ─── Questions (read + answer) ───────────────────────────────────────────
+  async listTaskQuestions({ task_id, unanswered = false }) {
+    return this.prisma.taskQuestion.findMany({
+      where: { taskId: task_id, ...(unanswered ? { answer: null } : {}) },
+      include: {
+        askedBy: { select: { id: true, name: true, email: true } },
+        askedTo: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async answerTaskQuestion({ question_id, answer }) {
+    await this.operator();
+    const q = await this.prisma.taskQuestion.findUnique({ where: { id: question_id } });
+    assertCondition(q, "QUESTION_NOT_FOUND", `Task question '${question_id}' was not found.`);
+    return this.prisma.taskQuestion.update({
+      where: { id: question_id },
+      data: { answer, answeredAt: this.now(), reminderCount: 0, lastReminderAt: null },
+      include: {
+        askedBy: { select: { id: true, name: true } },
+        askedTo: { select: { id: true, name: true } },
+      },
+    });
+  }
+
+  async listCustomerQuestions({ project_id, unanswered = false }) {
+    return this.prisma.customerQuestion.findMany({
+      where: { projectId: project_id, ...(unanswered ? { answer: null } : {}) },
+      include: {
+        askedBy: { select: { id: true, name: true, email: true } },
+        askedTo: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async answerCustomerQuestion({ question_id, answer }) {
+    await this.operator();
+    const q = await this.prisma.customerQuestion.findUnique({ where: { id: question_id } });
+    assertCondition(q, "QUESTION_NOT_FOUND", `Customer question '${question_id}' was not found.`);
+    return this.prisma.customerQuestion.update({
+      where: { id: question_id },
+      data: { answer, answeredAt: this.now(), reminderCount: 0, lastReminderAt: null },
+      include: {
+        askedBy: { select: { id: true, name: true } },
+        askedTo: { select: { id: true, name: true } },
+      },
+    });
+  }
+
+  // ─── Knowledge base (read-only) ──────────────────────────────────────────
+  async searchKnowledge({ query, limit = 10 }) {
+    const words = String(query || "").split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 3).slice(0, 8);
+    const where = words.length
+      ? { OR: words.flatMap((w) => [
+          { title: { contains: w } }, { problem: { contains: w } },
+          { solution: { contains: w } }, { tags: { contains: w } },
+        ]) }
+      : {};
+    return this.prisma.knowledgeEntry.findMany({
+      where,
+      select: {
+        id: true, title: true, problem: true, solution: true, tags: true,
+        category: true, isPublic: true, slug: true, projectId: true, ticketId: true, taskId: true, updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: Math.min(Math.max(1, Number(limit) || 10), 50),
+    });
+  }
 }
 
 export function toMcpResult(value) {
