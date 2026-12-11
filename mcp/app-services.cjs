@@ -43,7 +43,20 @@ function loadAppServices() {
     };
   }
 
-  services = { prisma, notifyTaskStatusChange, getMailFromAddress, sendMail, renderResolutionEmail };
+  // Τα ίδια emails/ειδοποιήσεις tickets που στέλνει η οθόνη του DGproject (app/(app)/tickets/*-actions.ts).
+  const ticketEmails = require("../lib/tickets/emails.ts");
+  const { notifyTicketReporter } = require("../lib/notifications/customer.ts");
+  const ticketMail = {
+    reporterRecipients: ticketEmails.reporterRecipients,
+    senderNameFor: ticketEmails.senderNameFor,
+    sendClarification: ticketEmails.sendTicketClarificationEmail,
+    sendRejected: ticketEmails.sendTicketRejectedEmail,
+    notifyReporter: notifyTicketReporter,
+    // Η ίδια LLM ανάλυση (triage) που τρέχει για κάθε νέο ticket της φόρμας.
+    analyze: (ticketId) => require("../lib/tickets/triage.ts").analyzeTicket(ticketId),
+  };
+
+  services = { prisma, notifyTaskStatusChange, getMailFromAddress, sendMail, renderResolutionEmail, ticketMail };
   return services;
 }
 

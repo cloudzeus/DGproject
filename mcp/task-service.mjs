@@ -45,6 +45,7 @@ export class TaskService {
     now = () => new Date(),
     onStatusChange = null,
     resolutionEmail = null,
+    ticketMail = null,
   } = {}) {
     this.prisma = prisma;
     this.operatorUserId = operatorUserId?.trim() || null;
@@ -52,6 +53,7 @@ export class TaskService {
     this.now = now;
     this.onStatusChange = onStatusChange;
     this.resolutionEmail = resolutionEmail;
+    this.ticketMail = ticketMail;
   }
 
   async operator(tx = this.prisma) {
@@ -825,6 +827,105 @@ export class TaskService {
         askedTo: { select: { id: true, name: true } },
       },
     });
+  }
+
+  // ─── Ticket replies (ίδια λογική με app/(app)/tickets/followup-actions.ts & actions.ts) ───
+  // Η απάντηση γράφεται ΠΑΝΤΑ στη συζήτηση του ticket (outbound). Email/ειδοποίηση πελάτη μόνο με notify_customer.
+  async ticketReplyContext(ticket_id) {
+    const operator = await this.operator();
+    assertCondition(["admin", "manager"].includes(operator.role), "FORBIDDEN", "Only an admin or manager can reply to or reject tickets.");
+    const ticket = await this.prisma.ticket.findUnique({ where: { id: ticket_id }, select: { id: true, code: true, status: true } });
+    assertCondition(ticket, "TICKET_NOT_FOUND", `Ticket '${ticket_id}' was not found.`);
+    return { operator, ticket };
+  }
+
+  async emailReporters(ticketId, operatorId, send) {
+    if (!this.ticketMail) throw new McpServiceError("CONFIGURATION_REQUIRED", "Ticket email services are not configured.");
+    const senderName = await this.ticketMail.senderNameFor(operatorId);
+    const recipients = await this.ticketMail.reporterRecipients(ticketId);
+    for (const r of recipients) await send({ ...r, senderName });
+    return recipients.length;
+  }
+
+  // Ticket που ανοίγει ο operator για αίτημα που ήρθε αλλιώς (email, τηλέφωνο, demo). Ίδιο μοτίβο με το
+  // «ticket από σύσκεψη» (app/api/meetings/[id]/create-ticket): δική του πηγή, χωρίς email παραλαβής στον πελάτη.
+  async createTicket({ subject, body, reporter_email, reporter_name, project_id, priority, analyze = true }) {
+    const operator = await this.operator();
+    assertCondition(["admin", "manager"].includes(operator.role), "FORBIDDEN", "Only an admin or manager can open tickets.");
+    if (project_id) {
+      const p = await this.prisma.project.findUnique({ where: { id: project_id }, select: { id: true } });
+      assertCondition(p, "PROJECT_NOT_FOUND", `Project '${project_id}' was not found.`);
+    }
+    const source = await this.ticketSource();
+    const prefix = `TKT-${this.now().getFullYear()}-`;
+    for (let attempt = 0; ; attempt++) {
+      const last = await this.prisma.ticket.findFirst({ where: { code: { startsWith: prefix } }, orderBy: { code: "desc" }, select: { code: true } });
+      const code = `${prefix}${String(last ? parseInt(last.code.slice(prefix.length), 10) + 1 : 1).padStart(4, "0")}`;
+      try {
+        const ticket = await this.prisma.ticket.create({
+          data: {
+            code, sourceId: source.id, reporterEmail: reporter_email, reporterName: reporter_name ?? null,
+            originProjectId: project_id ?? null, originUrl: "mcp://operator", subject, body, priority: priority ?? null,
+            events: { create: { type: "created", actorId: operator.id, payload: JSON.stringify({ origin: "mcp", operator: operator.id }) } },
+          },
+          select: { id: true, code: true, status: true, publicToken: true },
+        });
+        if (analyze && this.ticketMail?.analyze) await this.ticketMail.analyze(ticket.id).catch((e) => console.error("[mcp:create_ticket] analyze failed", e));
+        const after = await this.prisma.ticket.findUnique({ where: { id: ticket.id }, select: { status: true, aiTitle: true } });
+        return { ticket_id: ticket.id, code: ticket.code, status: after?.status ?? ticket.status, ai_title: after?.aiTitle ?? null };
+      } catch (error) {
+        if (error?.code !== "P2002" || attempt >= 2) throw error;
+      }
+    }
+  }
+
+  async ticketSource() {
+    const existing = await this.prisma.ticketSource.findUnique({ where: { code: "MCP" } });
+    if (existing) return existing;
+    // Το secret δεν το κρατά κανείς: η πηγή δεν δέχεται εξωτερικές υποβολές (όπως η πηγή «Συσκέψεις»).
+    const { default: bcrypt } = await import("bcryptjs");
+    const { randomBytes } = await import("node:crypto");
+    return this.prisma.ticketSource.upsert({
+      where: { code: "MCP" }, update: {},
+      create: { code: "MCP", name: "Κονσόλα (operator)", secretHash: await bcrypt.hash(randomBytes(24).toString("base64url"), 10), originUrls: "[]" },
+    });
+  }
+
+  async requestTicketClarification({ ticket_id, message, notify_customer = true }) {
+    const { operator, ticket } = await this.ticketReplyContext(ticket_id);
+    assertCondition(["new", "analyzing", "triaged", "converted", "resolved", "needs_info"].includes(ticket.status), "INVALID_STATE", `Ticket ${ticket.code} is '${ticket.status}' and not open for clarification.`);
+    const body = String(message).trim();
+    const [reply] = await this.prisma.$transaction([
+      this.prisma.ticketMessage.create({ data: { ticketId: ticket.id, direction: "outbound", body, authorId: operator.id } }),
+      this.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: {
+          ...(ticket.status !== "needs_info" ? { statusBeforeInfo: ticket.status, status: "needs_info" } : {}),
+          events: { create: { type: "clarification_requested", payload: JSON.stringify({ kind: "clarification", source: "mcp" }), actorId: operator.id } },
+        },
+      }),
+    ]);
+    let emailed = 0;
+    if (notify_customer) {
+      emailed = await this.emailReporters(ticket.id, operator.id, (r) => this.ticketMail.sendClarification({ ...r, question: body }));
+      await this.ticketMail.notifyReporter(ticket.id, { title: "Friendly reminder — ζητείται απάντηση", message: "Η ομάδα χρειάζεται μια απάντηση ή διευκρίνιση για να συνεχίσει.", type: "question", link: `/portal/tickets/${ticket.id}` });
+    }
+    return { ticket_id: ticket.id, code: ticket.code, status: "needs_info", message_id: reply.id, emailed };
+  }
+
+  async rejectTicket({ ticket_id, reason, notify_customer = false }) {
+    const { operator, ticket } = await this.ticketReplyContext(ticket_id);
+    assertCondition(!["converted", "resolved", "closed", "rejected", "merged"].includes(ticket.status), "INVALID_STATE", `Ticket ${ticket.code} is '${ticket.status}' and cannot be rejected.`);
+    const body = String(reason).trim();
+    const [reply] = await this.prisma.$transaction([
+      this.prisma.ticketMessage.create({ data: { ticketId: ticket.id, direction: "outbound", body, authorId: operator.id } }),
+      this.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { status: "rejected", events: { create: { type: "rejected", actorId: operator.id, payload: JSON.stringify({ reason: body.slice(0, 1000), source: "mcp" }) } } },
+      }),
+    ]);
+    const emailed = notify_customer ? await this.emailReporters(ticket.id, operator.id, (r) => this.ticketMail.sendRejected({ ...r, reason: body })) : 0;
+    return { ticket_id: ticket.id, code: ticket.code, status: "rejected", message_id: reply.id, emailed };
   }
 
   // ─── Knowledge base (read-only) ──────────────────────────────────────────

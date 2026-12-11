@@ -18,6 +18,7 @@ const service = new TaskService(prisma, {
     render: app.renderResolutionEmail,
     getFromAddress: app.getMailFromAddress,
   },
+  ticketMail: app.ticketMail,
 });
 const server = createMcpServer(service);
 

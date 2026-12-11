@@ -206,6 +206,28 @@ export function createMcpServer(service) {
     ticket_id: z.string().min(1),
   }, (args) => service.getTicket(args));
 
+  register("create_ticket", "Open a ticket as the configured operator (admin/manager) for a request that arrived by email, phone or meeting. No receipt email goes to the reporter. Runs the PMS AI triage unless analyze is false.", {
+    subject: z.string().trim().min(3).max(255),
+    body: z.string().trim().min(1).max(20000),
+    reporter_email: z.string().trim().email(),
+    reporter_name: z.string().trim().max(200).optional(),
+    project_id: z.string().min(1).optional(),
+    priority: taskPriority.optional(),
+    analyze: z.boolean().default(true),
+  }, (args) => service.createTicket(args));
+
+  register("request_ticket_clarification", "Ask the ticket reporter for clarification as the configured operator (admin/manager): writes the message to the ticket thread and sets status needs_info. Emails the customer and notifies the portal only when notify_customer is true.", {
+    ticket_id: z.string().min(1),
+    message: z.string().trim().min(5).max(3000),
+    notify_customer: z.boolean().default(true),
+  }, (args) => service.requestTicketClarification(args));
+
+  register("reject_ticket", "Reject a ticket as the configured operator (admin/manager): writes the reason to the ticket thread and sets status rejected. Emails the customer only when notify_customer is true.", {
+    ticket_id: z.string().min(1),
+    reason: z.string().trim().min(5).max(3000),
+    notify_customer: z.boolean().default(false),
+  }, (args) => service.rejectTicket(args));
+
   register("list_task_questions", "List directed Q&A on a task. Set unanswered=true for only the open questions.", {
     task_id: z.string().min(1),
     unanswered: z.boolean().default(false),
