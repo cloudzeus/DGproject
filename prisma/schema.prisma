@@ -1026,6 +1026,10 @@ model TaskQuestion {
   question   String    @db.Text
   answer     String?   @db.Text
   answeredAt DateTime?
+  /// Υπενθυμίσεις που έχουν σταλεί για αναπάντητο ερώτημα — ίδια σημασιολογία
+  /// με το CustomerQuestion, ώστε ο ίδιος κανόνας να τρέχει και στα δύο.
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

@@ -51,7 +51,7 @@ export type TaskQuestionInfo = {
   answeredAt: Date | null;
   createdAt: Date;
   askedBy: { id: string; name: string; email: string; avatarUrl?: string };
-  askedTo: { id: string; name: string; email: string; avatarUrl?: string };
+  askedTo: { id: string; name: string; email: string; avatarUrl?: string; userType?: string | null };
   attachments: QuestionAttachmentInfo[];
   questionEmail?: EmailTrackingInfo | null;
   answerEmail?: EmailTrackingInfo | null;

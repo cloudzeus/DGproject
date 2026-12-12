@@ -90,7 +90,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               orderBy: { createdAt: 'desc' },
               include: {
                 askedBy: { select: { id: true, name: true, email: true, image: true } },
-                askedTo: { select: { id: true, name: true, email: true, image: true } },
+                askedTo: { select: { id: true, name: true, email: true, image: true, userType: true } },
                 attachments: {
                   orderBy: { createdAt: 'asc' },
                   select: {
@@ -530,6 +530,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           name: q.askedTo.name ?? q.askedTo.email,
           email: q.askedTo.email,
           avatarUrl: q.askedTo.image ?? undefined,
+          userType: q.askedTo.userType,
         },
         attachments: q.attachments.map((a) => ({
           id: a.id,
