@@ -1,9 +1,23 @@
 import { notFound } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { TICKET_PUBLIC_STATUS_LABEL, publicEventLabel } from '@/lib/tickets/status-labels'
 import { PublicReplyForm } from '@/components/tickets/public-reply-form'
 
 export const dynamic = 'force-dynamic'
+
+/** Ο πελάτης επιβεβαιώνει ότι το αίτημα λύθηκε: κλείνει αμέσως. Το token της σελίδας είναι η ταυτοποίηση. */
+async function confirmResolved(formData: FormData) {
+  'use server'
+  const token = String(formData.get('token') ?? '')
+  if (!token) return
+  const done = await prisma.ticket.updateMany({ where: { publicToken: token, status: 'resolved' }, data: { status: 'closed' } })
+  if (done.count) {
+    const t = await prisma.ticket.findUnique({ where: { publicToken: token }, select: { id: true } })
+    if (t) await prisma.ticketEvent.create({ data: { ticketId: t.id, type: 'reporter_confirmed' } })
+  }
+  revalidatePath(`/t/${token}`)
+}
 
 type TicketEventRow = { id: string; type: string; payload: string | null; createdAt: Date }
 
@@ -165,6 +179,18 @@ export default async function TicketStatusPage({ params }: { params: Promise<{ t
               )
             })}
           </div>
+        )}
+
+        {ticket.status === 'resolved' && (
+          <form action={confirmResolved} className="mt-8 rounded-lg bg-[#dff6dd] p-4">
+            <input type="hidden" name="token" value={token} />
+            <p className="text-sm text-neutral-800">
+              Λύθηκε το θέμα σας; Επιβεβαιώστε για να κλείσει το αίτημα. Αν όχι, γράψτε μας παρακάτω και μένει ανοιχτό.
+            </p>
+            <button type="submit" className="mt-3 min-h-[44px] rounded-lg bg-[#107c10] px-4 text-sm font-semibold text-white hover:bg-[#0e6b0e]">
+              Επιβεβαίωση ολοκλήρωσης
+            </button>
+          </form>
         )}
 
         {canReply && (

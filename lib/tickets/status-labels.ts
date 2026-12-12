@@ -42,7 +42,11 @@ export function publicEventLabel(type: string, payload: Record<string, unknown> 
       return null
     }
     case 'closed':
-      return 'Το αίτημα έκλεισε'
+      return payload?.auto ? 'Το αίτημα έκλεισε αυτόματα ως ολοκληρωμένο' : 'Το αίτημα έκλεισε'
+    case 'autoclose_notice':
+      return 'Σας ζητήσαμε να επιβεβαιώσετε την ολοκλήρωση'
+    case 'reporter_confirmed':
+      return 'Επιβεβαιώσατε την ολοκλήρωση'
     case 'rejected':
       return 'Το αίτημα απορρίφθηκε'
     case 'clarification_requested':
