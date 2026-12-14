@@ -5,6 +5,7 @@ import { nextTicketCode } from '@/lib/tickets/codes'
 import { sendTicketReceivedEmail } from '@/lib/tickets/emails'
 import { appUrl } from '@/lib/email-templates'
 import { sniffImage } from '@/lib/tickets/image-sniff'
+import { MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '@/lib/tickets/attachment-limits'
 import { uploadFileToCDN } from '@/lib/bunnycdn'
 import { randomUUID } from 'crypto'
 
@@ -68,7 +69,6 @@ export async function POST(req: NextRequest) {
   if (!EMAIL_RE.test(reporterEmail)) return json({ error: 'invalid_email' }, 422)
 
   // Cheap file checks (File.size only — no buffering) before rate limits
-  const MAX_FILES = 3, MAX_FILE_BYTES = 5 * 1024 * 1024, MAX_TOTAL_BYTES = 15 * 1024 * 1024
   if (files.length > MAX_FILES) return json({ error: 'too_many_files' }, 422)
   if (files.reduce((s, f) => s + f.size, 0) > MAX_TOTAL_BYTES) return json({ error: 'files_too_large' }, 413)
   for (const f of files) {

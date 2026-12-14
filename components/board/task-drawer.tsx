@@ -253,6 +253,7 @@ function DrawerContent({ task, currentUserId, onClose, onEdit, onDelete, onSendR
                 <ThreadList messages={thread.messages} />
                 <ClarificationBox
                   ticketId={thread.ticketId}
+                  ticketCode={thread.code}
                   disabled={['closed', 'rejected', 'merged'].includes(thread.status)}
                 />
               </div>
