@@ -12,6 +12,7 @@ import {
 } from '../actions'
 import { saveResolution } from '../resolution-actions'
 import { ThreadList, ClarificationBox, type ThreadMessage } from '@/components/tickets/clarification-thread'
+import { TicketAttachmentUpload } from '@/components/tickets/attachment-upload'
 import type { TaskPriority, TicketCategory, TicketStatus } from '@prisma/client'
 
 type TicketView = {
@@ -92,6 +93,7 @@ function eventLabel(type: string, payload: Record<string, unknown> | null): stri
     case 'clarification_requested': return 'Friendly reminder — ζητήθηκε απάντηση / διευκρίνιση'
     case 'evaluation_requested': return 'Friendly reminder — ζητήθηκε αξιολόγηση για ολοκλήρωση'
     case 'reporter_replied': return 'Απάντησε ο πελάτης'
+    case 'attachment_added': return `${payload?.by === 'team' ? 'Η ομάδα ανέβασε' : 'Ο πελάτης ανέβασε'} συνημμένα${Array.isArray(payload?.names) ? `: ${(payload.names as string[]).join(', ')}` : ''}`
     case 'merged': return 'Συγχωνεύθηκε'
     case 'absorbed': return 'Απορρόφησε συγχωνευμένο ticket'
     default: return type
@@ -165,9 +167,11 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
         </div>
 
         {/* Attachments */}
-        {attachments.length > 0 && (
-          <div className="rounded-lg border border-black/5 bg-white shadow-fluent-2 p-5">
+        <div className="rounded-lg border border-black/5 bg-white shadow-fluent-2 p-5">
             <h2 className="text-sm font-semibold text-fluent-neutral-90 mb-3">📎 Συνημμένα</h2>
+            {attachments.length === 0 && (
+              <p className="text-xs text-fluent-neutral-60">Δεν υπάρχουν συνημμένα ακόμη.</p>
+            )}
             <div className="flex flex-wrap gap-3">
               {attachments.map((a) => (
                 <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="group w-24 text-center">
@@ -186,8 +190,11 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
                 </a>
               ))}
             </div>
-          </div>
-        )}
+            <TicketAttachmentUpload
+              code={ticket.code}
+              note="Τα αρχεία είναι ορατά και στον πελάτη, στη σελίδα του αιτήματος."
+            />
+        </div>
 
         {/* Timeline */}
         <div className="rounded-lg border border-black/5 bg-white shadow-fluent-2 p-5">

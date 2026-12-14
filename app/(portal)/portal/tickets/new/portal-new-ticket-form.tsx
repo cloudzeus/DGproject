@@ -4,17 +4,12 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { createPortalTicket } from '../../actions';
-
-const MAX_FILES = 3;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
-const ACCEPTED_EXTENSIONS = /\.(jpe?g|png|webp|pdf)$/i;
-
-function fileSize(bytes: number) {
-  return bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+import {
+  ACCEPTED_FILE_ACCEPT,
+  ACCEPTED_FILE_HINT,
+  checkTicketFilesClient,
+  formatFileSize as fileSize,
+} from '@/lib/tickets/attachment-limits';
 
 export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => void; projectId?: string }) {
   const router = useRouter();
@@ -28,19 +23,9 @@ export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => 
   const subjectOk = subject.trim().length >= 3;
   const bodyOk = body.trim().length >= 10;
 
-  const validateFiles = (selected: File[]) => {
-    if (selected.length > MAX_FILES) return 'Μπορείτε να επισυνάψετε έως 3 αρχεία.';
-    if (selected.some((file) => file.size > MAX_FILE_BYTES)) {
-      return 'Κάθε αρχείο πρέπει να είναι έως 5 MB.';
-    }
-    if (selected.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
-      return 'Τα συνημμένα πρέπει να είναι έως 15 MB συνολικά.';
-    }
-    if (selected.some((file) => !ACCEPTED_EXTENSIONS.test(file.name))) {
-      return 'Επιτρέπονται αρχεία JPG, PNG, WebP και PDF.';
-    }
-    return null;
-  };
+  // Τα συνημμένα είναι προαιρετικά εδώ — μηδέν αρχεία δεν είναι σφάλμα.
+  const validateFiles = (selected: File[]) =>
+    selected.length === 0 ? null : checkTicketFilesClient(selected);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -153,7 +138,7 @@ export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => 
           id="portal-ticket-files"
           type="file"
           multiple
-          accept=".jpg,.jpeg,.png,.webp,.pdf"
+          accept={ACCEPTED_FILE_ACCEPT}
           disabled={pending}
           onChange={(event) => {
             const selected = Array.from(event.target.files ?? []);
@@ -162,9 +147,7 @@ export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => 
           }}
           className="block min-h-11 w-full cursor-pointer rounded-md border border-dashed border-fluent-neutral-30 px-3 py-2 text-sm text-fluent-neutral-70 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-fluent-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-fluent-blue-700 hover:border-fluent-blue-500 focus:outline-none focus:ring-2 focus:ring-fluent-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
         />
-        <p className="mt-1 text-[11px] text-fluent-neutral-60">
-          JPG, PNG, WebP ή PDF · έως 3 αρχεία · 5 MB ανά αρχείο
-        </p>
+        <p className="mt-1 text-[11px] text-fluent-neutral-60">{ACCEPTED_FILE_HINT}</p>
         {files.length > 0 && (
           <ul className="mt-2 space-y-1" aria-label="Επιλεγμένα αρχεία">
             {files.map((file, index) => (

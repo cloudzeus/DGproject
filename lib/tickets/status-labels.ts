@@ -55,6 +55,8 @@ export function publicEventLabel(type: string, payload: Record<string, unknown> 
       return 'Ζητήθηκε αξιολόγηση για ολοκλήρωση'
     case 'reporter_replied':
       return 'Λάβαμε την απάντησή σας'
+    case 'attachment_added':
+      return payload?.by === 'team' ? 'Η ομάδα πρόσθεσε συνημμένα' : 'Προστέθηκαν συνημμένα από εσάς'
     case 'merged':
       return 'Το αίτημα συγχωνεύθηκε με άλλο'
     default:

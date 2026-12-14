@@ -8,7 +8,8 @@ import { taskVisibilityFilter } from '@/lib/tasks/visibility'
 import { nextTicketCode } from '@/lib/tickets/codes'
 import { sendTicketReceivedEmail } from '@/lib/tickets/emails'
 import { checkRateLimit } from '@/lib/tickets/source-auth'
-import { sniffImage } from '@/lib/tickets/image-sniff'
+import { checkTicketFileSizes } from '@/lib/tickets/attachment-limits'
+import { readTicketFiles, type CheckedTicketFile } from '@/lib/tickets/attachments'
 import { deleteFileFromCDN, uploadFileToCDN } from '@/lib/bunnycdn'
 import { randomUUID } from 'node:crypto'
 
@@ -33,10 +34,6 @@ async function requirePortal(): Promise<{
     scope,
   }
 }
-
-const MAX_FILES = 3
-const MAX_FILE_BYTES = 5 * 1024 * 1024
-const MAX_TOTAL_BYTES = 15 * 1024 * 1024
 
 export async function createPortalTicket(input: FormData) {
   const { email, name, scope } = await requirePortal()
@@ -64,14 +61,9 @@ export async function createPortalTicket(input: FormData) {
   const files = input
     .getAll('files')
     .filter((value): value is File => value instanceof File && value.size > 0)
-  if (files.length > MAX_FILES) {
-    return { ok: false as const, error: 'Μπορείτε να επισυνάψετε έως 3 αρχεία.' }
-  }
-  if (files.some((file) => file.size > MAX_FILE_BYTES)) {
-    return { ok: false as const, error: 'Κάθε αρχείο πρέπει να είναι έως 5 MB.' }
-  }
-  if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
-    return { ok: false as const, error: 'Τα συνημμένα πρέπει να είναι έως 15 MB συνολικά.' }
+  if (files.length > 0) {
+    const sizeError = checkTicketFileSizes(files)
+    if (sizeError) return { ok: false as const, error: sizeError }
   }
 
   if (!checkRateLimit(`portal:${email}`, 10, 3_600_000)) {
@@ -84,21 +76,11 @@ export async function createPortalTicket(input: FormData) {
   }
 
   // Ο έλεγχος γίνεται στα πραγματικά bytes, όχι στο extension ή στο δηλωμένο MIME.
-  const checked: { buffer: Buffer; name: string; mime: string; ext: string; size: number }[] = []
-  for (const file of files) {
-    const buffer = Buffer.from(await file.arrayBuffer())
-    const image = sniffImage(buffer)
-    const pdf = buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-'
-    if (!image && !pdf) {
-      return { ok: false as const, error: `Το αρχείο «${file.name.slice(0, 120)}» δεν είναι έγκυρο JPG, PNG, WebP ή PDF.` }
-    }
-    checked.push({
-      buffer,
-      name: file.name.replace(/[^\w.\-]+/g, '_').slice(0, 120) || 'attachment',
-      mime: image?.mime ?? 'application/pdf',
-      ext: image?.ext ?? 'pdf',
-      size: file.size,
-    })
+  let checked: CheckedTicketFile[] = []
+  if (files.length > 0) {
+    const read = await readTicketFiles(files)
+    if (!read.ok) return { ok: false as const, error: read.error }
+    checked = read.files
   }
 
   // Ίδιος έλεγχος διπλότυπων με το /api/tickets: ίδιο θέμα, ίδιος αποστολέας,
