@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { requestClarification } from '@/app/(app)/tickets/followup-actions'
+import { TicketAttachmentUpload } from '@/components/tickets/attachment-upload'
 import type { TicketReminderKind } from '@/lib/reminders/policy'
 
 export type ThreadMessage = { id: string; direction: string; body: string; createdAt: string | Date }
@@ -23,7 +24,19 @@ export function ThreadList({ messages }: { messages: ThreadMessage[] }) {
   )
 }
 
-export function ClarificationBox({ ticketId, disabled }: { ticketId: string; disabled?: boolean }) {
+/**
+ * `ticketCode`: δίνει και ανέβασμα αρχείων μέσα στο νήμα. Δεν περνιέται από τη
+ * σελίδα του ticket, που έχει ήδη δικό της uploader στα «Συνημμένα».
+ */
+export function ClarificationBox({
+  ticketId,
+  ticketCode,
+  disabled,
+}: {
+  ticketId: string
+  ticketCode?: string
+  disabled?: boolean
+}) {
   const router = useRouter()
   const [text, setText] = useState('')
   const [kind, setKind] = useState<TicketReminderKind>('clarification')
@@ -74,6 +87,12 @@ export function ClarificationBox({ ticketId, disabled }: { ticketId: string; dis
           {pending ? 'Αποστολή…' : kind === 'evaluation' ? 'Αποστολή για αξιολόγηση' : 'Αποστολή reminder'}
         </button>
       </div>
+      {ticketCode && !disabled && (
+        <TicketAttachmentUpload
+          code={ticketCode}
+          note="Τα αρχεία μπαίνουν στα συνημμένα του ticket και τα βλέπει ο πελάτης."
+        />
+      )}
     </div>
   )
 }
