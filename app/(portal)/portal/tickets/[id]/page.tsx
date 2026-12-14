@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { getPortalScope } from '@/lib/portal/scope';
 import { TICKET_PUBLIC_STATUS_LABEL, publicEventLabel } from '@/lib/tickets/status-labels';
 import { PortalTicketReply } from './portal-ticket-reply';
+import { TicketAttachmentUpload } from '@/components/tickets/attachment-upload';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,7 +92,7 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
         <p className="mt-1 whitespace-pre-wrap text-sm text-fluent-neutral-80">{ticket.body}</p>
       </div>
 
-      {ticket.attachments.length > 0 && (
+      {(ticket.attachments.length > 0 || canReply) && (
         <div className="mt-4 rounded-xl border border-fluent-neutral-20 bg-white p-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-fluent-neutral-50">
             Συνημμένα
@@ -125,6 +126,7 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
               </a>
             ))}
           </div>
+          {canReply && <TicketAttachmentUpload code={ticket.code} />}
         </div>
       )}
 

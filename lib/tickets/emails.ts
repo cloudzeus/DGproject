@@ -106,6 +106,28 @@ export async function sendTicketResolvedEmail(
   return safeSend(input.to, `[${input.code}] Το αίτημά σας ολοκληρώθηκε`, html)
 }
 
+/** Προειδοποίηση πριν το αυτόματο κλείσιμο: ο πελάτης δεν επιβεβαίωσε την ολοκλήρωση. */
+export async function sendTicketAutoCloseNoticeEmail(input: TicketEmailInput & { resolvedAt: Date; closesOn: Date }) {
+  const url = statusUrl(input.publicToken)
+  const day = new Intl.DateTimeFormat('el-GR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Athens' })
+  const html = emailLayout({
+    recipientName: input.reporterName,
+    header: {
+      kicker: { text: 'Χρειαζόμαστε την επιβεβαίωσή σας', tone: 'info' },
+      eyebrow: { text: input.code },
+      title: input.subject,
+    },
+    body: `
+      <p style="font-size:14px;line-height:1.6;">Το αίτημά σας ολοκληρώθηκε την ${day.format(input.resolvedAt)} και δεν έχουμε λάβει ακόμη την επιβεβαίωσή σας.</p>
+      <p style="font-size:14px;line-height:1.6;">Αν όλα είναι εντάξει, πατήστε «Επιβεβαίωση ολοκλήρωσης». Αν το πρόβλημα επιμένει, απαντήστε σε αυτό το email και το αίτημα μένει ανοιχτό.</p>
+      ${metaTable([{ label: 'Κλείνει αυτόματα', value: day.format(input.closesOn) }])}
+      <p style="font-size:14px;line-height:1.6;">Αν δεν λάβουμε νέα σας ως τότε, το αίτημα θα κλείσει αυτόματα ως ολοκληρωμένο.</p>`,
+    actions: [{ label: 'Επιβεβαίωση ολοκλήρωσης', url }],
+    footerNote: TASK_REPLY_INSTRUCTIONS,
+  })
+  return safeSend(input.to, `[${input.code}] Επιβεβαιώστε την ολοκλήρωση του αιτήματός σας`, html)
+}
+
 /** Reporters που πρέπει να ενημερώνονται για το ticket: ο δικός του + των merged children. */
 export async function reporterRecipients(ticketId: string): Promise<TicketEmailInput[]> {
   const { prisma } = await import('@/lib/prisma')

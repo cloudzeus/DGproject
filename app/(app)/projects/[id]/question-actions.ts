@@ -7,6 +7,7 @@ import { uploadFileToCDN, deleteFileFromCDN } from '@/lib/bunnycdn';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { buildEmailTag, buildHiddenTagFooter } from '@/lib/email-tag';
 import { createNotifications } from '@/lib/notifications';
+import { pauseTimerUpdate, resumeTimerUpdate } from '@/lib/tasks/waiting';
 import {
   emailLayout,
   quote,
@@ -319,7 +320,10 @@ export async function askTaskQuestion(
 
   const task = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { id: true, title: true, projectId: true, priority: true, startDate: true, dueDate: true },
+    select: {
+      id: true, title: true, projectId: true, priority: true, startDate: true, dueDate: true,
+      status: true, inProgressStartedAt: true, inProgressAccumulatedMs: true,
+    },
   });
   if (!task || task.projectId !== projectId) return { ok: false as const, error: 'Η εργασία δεν βρέθηκε.' };
 
@@ -336,7 +340,7 @@ export async function askTaskQuestion(
 
   const recipient = await prisma.user.findUnique({
     where: { id: askedToId },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, userType: true },
   });
   if (!recipient) return { ok: false as const, error: 'Ο χρήστης δεν βρέθηκε.' };
 
@@ -358,6 +362,15 @@ export async function askTaskQuestion(
     },
     select: { id: true, createdAt: true },
   });
+
+  // Ερώτημα σε πελάτη = η εργασία μπαίνει σε αναμονή: σταματάμε να χρεώνουμε
+  // χρόνο υλοποίησης όσο η μπάλα είναι στον πελάτη.
+  if (recipient.userType === 'customer') {
+    const pause = pauseTimerUpdate(task);
+    if ('inProgressStartedAt' in pause) {
+      await prisma.task.update({ where: { id: taskId }, data: pause });
+    }
+  }
 
   const asker = await prisma.user.findUnique({
     where: { id: user.id },
@@ -409,11 +422,13 @@ export async function answerTaskQuestion(
           priority: true,
           startDate: true,
           dueDate: true,
+          status: true,
+          inProgressStartedAt: true,
           project: { select: { name: true, color: true, projectCode: true } },
         },
       },
       askedBy: { select: { id: true, name: true, email: true } },
-      askedTo: { select: { id: true, name: true, email: true } },
+      askedTo: { select: { id: true, name: true, email: true, userType: true } },
       attachments: { select: { kind: true, name: true, title: true, url: true } },
     },
   });
@@ -434,6 +449,19 @@ export async function answerTaskQuestion(
     },
     select: { answeredAt: true },
   });
+
+  // Αν ήταν το τελευταίο αναπάντητο ερώτημα προς πελάτη, το ρολόι ξαναρχίζει.
+  if (existing.askedTo.userType === 'customer') {
+    const stillWaiting = await prisma.taskQuestion.count({
+      where: { taskId: existing.task.id, answeredAt: null, askedTo: { userType: 'customer' } },
+    });
+    if (stillWaiting === 0) {
+      const resume = resumeTimerUpdate(existing.task);
+      if ('inProgressStartedAt' in resume) {
+        await prisma.task.update({ where: { id: existing.task.id }, data: resume });
+      }
+    }
+  }
 
   const questionAttachments = existing.attachments
     .filter((a) => a.kind === 'question')

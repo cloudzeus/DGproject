@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { createNotifications } from '@/lib/notifications';
 import { emailLayout, quote, appUrl, formatGreekDateTime } from '@/lib/email-templates';
-import { defaultFriendlyReminderMessage } from '@/lib/reminders/policy';
+import { sendCustomerQuestionReminder } from '@/lib/reminders/question-reminders';
 import { formatDurationGr } from '@/lib/tickets/format-duration';
 import { canSendReminder, isProjectCustomer, listProjectCustomers, taskFromAnswer } from '@/lib/customer-questions';
 
@@ -43,7 +43,6 @@ function portalLink(projectId: string) {
 }
 
 async function emailCustomer(params: {
-  kind: 'question' | 'reminder';
   projectId: string;
   projectName: string;
   projectColor: string | null;
@@ -52,16 +51,14 @@ async function emailCustomer(params: {
   question: string;
   askedAt: Date;
 }) {
-  const reminder = params.kind === 'reminder';
   const html = emailLayout({
     recipientName: params.to.name ?? params.to.email,
     header: {
-      kicker: { text: reminder ? 'Φιλική υπενθύμιση' : 'Νέο ερώτημα', tone: 'info' },
+      kicker: { text: 'Νέο ερώτημα', tone: 'info' },
       eyebrow: { text: params.projectName, color: params.projectColor ?? undefined },
-      title: reminder ? 'Περιμένουμε την απάντησή σας' : 'Η ομάδα του έργου χρειάζεται μια απάντηση',
+      title: 'Η ομάδα του έργου χρειάζεται μια απάντηση',
     },
     body: `
-      ${reminder ? `<p style="font-size:14px;line-height:1.6;">${defaultFriendlyReminderMessage('clarification')}</p>` : ''}
       ${quote({ body: params.question, tone: 'info' })}
       <p style="font-size:12px;color:#616161;">Στάλθηκε ${formatGreekDateTime(params.askedAt)}</p>`,
     actions: [{ label: 'Απάντηση στο portal', url: appUrl(portalLink(params.projectId)), variant: 'primary' }],
@@ -69,11 +66,11 @@ async function emailCustomer(params: {
   try {
     await sendTrackedEmail({
       to: params.to.email,
-      subject: `[${params.projectName}] ${reminder ? 'Υπενθύμιση: ' : ''}Ερώτημα της ομάδας`,
+      subject: `[${params.projectName}] Ερώτημα της ομάδας`,
       html,
       projectId: params.projectId,
       userId: params.senderId,
-      note: reminder ? 'customer-question-reminder' : 'customer-question',
+      note: 'customer-question',
       bodyPreview: params.question,
     });
   } catch (e) {
@@ -129,7 +126,6 @@ export async function askCustomerQuestion(
   ]);
   if (created.askedTo.email) {
     await emailCustomer({
-      kind: 'question',
       projectId,
       projectName: project.name,
       projectColor: project.color,
@@ -145,17 +141,10 @@ export async function askCustomerQuestion(
 }
 
 export async function remindCustomerQuestion(projectId: string, questionId: string): Promise<Result> {
-  const { user, project } = await requireStaffProject(projectId);
+  await requireStaffProject(projectId);
   const q = await prisma.customerQuestion.findUnique({
     where: { id: questionId },
-    select: {
-      projectId: true,
-      question: true,
-      answeredAt: true,
-      createdAt: true,
-      lastReminderAt: true,
-      askedTo: { select: { id: true, name: true, email: true } },
-    },
+    select: { projectId: true, answeredAt: true, lastReminderAt: true },
   });
   if (!q || q.projectId !== projectId) return { ok: false, error: 'Το ερώτημα δεν βρέθηκε.' };
   if (q.answeredAt) return { ok: false, error: 'Το ερώτημα έχει ήδη απαντηθεί.' };
@@ -163,31 +152,8 @@ export async function remindCustomerQuestion(projectId: string, questionId: stri
     return { ok: false, error: 'Στάλθηκε υπενθύμιση πριν από λιγότερο από μία ώρα.' };
   }
 
-  await prisma.customerQuestion.update({
-    where: { id: questionId },
-    data: { reminderCount: { increment: 1 }, lastReminderAt: new Date() },
-  });
-  await createNotifications([
-    {
-      userId: q.askedTo.id,
-      title: 'Φιλική υπενθύμιση — ζητείται απάντηση',
-      message: `Η ομάδα του έργου ${project.name} περιμένει την απάντησή σας.`,
-      type: 'question',
-      link: portalLink(projectId),
-    },
-  ]);
-  if (q.askedTo.email) {
-    await emailCustomer({
-      kind: 'reminder',
-      projectId,
-      projectName: project.name,
-      projectColor: project.color,
-      to: q.askedTo,
-      senderId: user.id,
-      question: q.question,
-      askedAt: q.createdAt,
-    });
-  }
+  const sent = await sendCustomerQuestionReminder(questionId);
+  if (!sent) return { ok: false, error: 'Το ερώτημα δεν βρέθηκε.' };
 
   revalidate(projectId);
   return { ok: true };
