@@ -4,9 +4,9 @@
 export const MAX_FILES = 5
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 export const MAX_TOTAL_BYTES = 25 * 1024 * 1024
-export const ACCEPTED_FILE_HINT = 'JPG, PNG, WebP ή PDF · έως 5 αρχεία · 5 MB ανά αρχείο'
-export const ACCEPTED_FILE_ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf'
-export const ACCEPTED_EXTENSIONS = /\.(jpe?g|png|webp|pdf)$/i
+export const ACCEPTED_FILE_HINT = 'JPG, PNG, WebP, PDF, Excel, CSV ή ZIP · έως 5 αρχεία · 5 MB ανά αρχείο'
+export const ACCEPTED_FILE_ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,.csv,.xls,.xlsx,.zip'
+export const ACCEPTED_EXTENSIONS = /\.(jpe?g|png|webp|pdf|csv|xlsx?|zip)$/i
 
 /** Πλήθος/μέγεθος — μόνο από το File.size, χωρίς buffering. null = εντάξει. */
 export function checkTicketFileSizes(files: { size: number }[]): string | null {
@@ -24,7 +24,7 @@ export function checkTicketFilesClient(files: File[]): string | null {
   const sizeError = checkTicketFileSizes(files)
   if (sizeError) return sizeError
   if (files.some((file) => !ACCEPTED_EXTENSIONS.test(file.name))) {
-    return 'Επιτρέπονται αρχεία JPG, PNG, WebP και PDF.'
+    return 'Επιτρέπονται αρχεία JPG, PNG, WebP, PDF, Excel, CSV και ZIP.'
   }
   return null
 }

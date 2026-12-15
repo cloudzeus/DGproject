@@ -12,13 +12,35 @@ export { MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, checkTicketFileSizes } from
 
 export type CheckedTicketFile = { buffer: Buffer; name: string; mime: string; ext: string; size: number }
 
-/** Έλεγχος στα πραγματικά bytes — ποτέ στο extension ή στο δηλωμένο MIME. */
-export function sniffTicketFile(buffer: Buffer): { mime: string; ext: string } | null {
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]
+const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
+const hasMagic = (buffer: Buffer, magic: number[]) =>
+  buffer.length >= magic.length && magic.every((byte, index) => buffer[index] === byte)
+
+/**
+ * Έλεγχος στα πραγματικά bytes — ποτέ μόνο στο extension ή στο δηλωμένο MIME.
+ * Εικόνες και PDF αναγνωρίζονται από τα bytes. Τα xlsx/zip μοιράζονται την ίδια
+ * υπογραφή και το csv δεν έχει καμία, οπότε εκεί η κατάληξη διαλέγει τον τύπο
+ * και τα bytes πρέπει να συμφωνούν μαζί της.
+ */
+export function sniffTicketFile(buffer: Buffer, name = ''): { mime: string; ext: string } | null {
   const image = sniffImage(buffer)
   if (image) return image
   if (buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
     return { mime: 'application/pdf', ext: 'pdf' }
   }
+
+  const ext = /\.(csv|xlsx?|zip)$/i.exec(name)?.[1].toLowerCase()
+  const zip = hasMagic(buffer, ZIP_MAGIC)
+  const ole = hasMagic(buffer, OLE_MAGIC)
+  if (ext === 'zip' && zip) return { mime: 'application/zip', ext }
+  // Το xlsx με κωδικό είναι OLE container, όχι zip.
+  if (ext === 'xlsx' && (zip || ole)) {
+    return { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ext }
+  }
+  if (ext === 'xls' && ole) return { mime: 'application/vnd.ms-excel', ext }
+  // shortcut: csv = μη κενό κείμενο χωρίς NUL bytes (κόβει εκτελέσιμα, όχι UTF-16 csv)· αν ζητηθεί UTF-16, έλεγχος BOM.
+  if (ext === 'csv' && buffer.length > 0 && !buffer.includes(0)) return { mime: 'text/csv', ext }
   return null
 }
 
@@ -32,9 +54,9 @@ export async function readTicketFiles(
   const checked: CheckedTicketFile[] = []
   for (const file of files) {
     const buffer = Buffer.from(await file.arrayBuffer())
-    const sniffed = sniffTicketFile(buffer)
+    const sniffed = sniffTicketFile(buffer, file.name)
     if (!sniffed) {
-      return { ok: false, error: `Το αρχείο «${file.name.slice(0, 120)}» δεν είναι έγκυρο JPG, PNG, WebP ή PDF.` }
+      return { ok: false, error: `Το αρχείο «${file.name.slice(0, 120)}» δεν είναι έγκυρο JPG, PNG, WebP, PDF, Excel, CSV ή ZIP.` }
     }
     checked.push({
       buffer,

@@ -117,7 +117,7 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
                   />
                 ) : (
                   <span className="flex h-20 w-32 items-center justify-center rounded-lg border border-fluent-neutral-20 bg-fluent-neutral-5 text-sm font-semibold text-fluent-neutral-70">
-                    PDF
+                    {/\.(\w{2,5})$/.exec(a.url)?.[1].toUpperCase() ?? 'Αρχείο'}
                   </span>
                 )}
                 <span className="mt-1 block truncate text-xs text-fluent-neutral-70 group-hover:underline">
