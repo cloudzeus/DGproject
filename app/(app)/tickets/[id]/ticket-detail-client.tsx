@@ -183,7 +183,7 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
                     />
                   ) : (
                     <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-md border border-black/5 bg-neutral-50 text-xs font-semibold text-fluent-neutral-70">
-                      PDF
+                      {/\.(\w{2,5})$/.exec(a.url)?.[1].toUpperCase() ?? 'Αρχείο'}
                     </span>
                   )}
                   <p className="mt-1 truncate text-[11px] text-fluent-neutral-60 group-hover:underline">{a.name}</p>
