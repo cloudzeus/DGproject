@@ -30,7 +30,11 @@ export function sniffTicketFile(buffer: Buffer, name = ''): { mime: string; ext:
     return { mime: 'application/pdf', ext: 'pdf' }
   }
 
-  const ext = /\.(csv|xlsx?|zip)$/i.exec(name)?.[1].toLowerCase()
+  const ext = /\.(csv|xlsx?|zip|mp4)$/i.exec(name)?.[1].toLowerCase()
+  // Το ftyp box του ISO-BMFF· η κατάληξη ξεχωρίζει το mp4 από mov/heic/avif.
+  if (ext === 'mp4' && buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    return { mime: 'video/mp4', ext }
+  }
   const zip = hasMagic(buffer, ZIP_MAGIC)
   const ole = hasMagic(buffer, OLE_MAGIC)
   if (ext === 'zip' && zip) return { mime: 'application/zip', ext }
@@ -56,7 +60,7 @@ export async function readTicketFiles(
     const buffer = Buffer.from(await file.arrayBuffer())
     const sniffed = sniffTicketFile(buffer, file.name)
     if (!sniffed) {
-      return { ok: false, error: `Το αρχείο «${file.name.slice(0, 120)}» δεν είναι έγκυρο JPG, PNG, WebP, PDF, Excel, CSV ή ZIP.` }
+      return { ok: false, error: `Το αρχείο «${file.name.slice(0, 120)}» δεν είναι έγκυρο JPG, PNG, WebP, PDF, Excel, CSV, ZIP ή MP4.` }
     }
     checked.push({
       buffer,
