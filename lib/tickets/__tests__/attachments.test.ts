@@ -4,6 +4,7 @@ import {
   checkTicketFileSizes,
   checkTicketFilesClient,
   MAX_FILE_BYTES,
+  MAX_VIDEO_BYTES,
 } from '../attachment-limits'
 import { sniffTicketFile } from '../attachments'
 
@@ -20,8 +21,13 @@ test('απορρίπτει έξι αρχεία', () =>
   assert.ok(checkTicketFileSizes(Array.from({ length: 6 }, () => ({ size: 1 })))))
 test('απορρίπτει αρχείο πάνω από 5 MB', () =>
   assert.ok(checkTicketFileSizes([{ size: MAX_FILE_BYTES + 1 }])))
-test('απορρίπτει συνολικό μέγεθος πάνω από 25 MB', () =>
-  assert.ok(checkTicketFileSizes(Array.from({ length: 5 }, () => ({ size: MAX_FILE_BYTES + 1 })))))
+test('απορρίπτει συνολικό μέγεθος πάνω από 60 MB', () =>
+  assert.ok(checkTicketFileSizes([{ size: MAX_VIDEO_BYTES, name: 'clip.mp4' }, { size: MAX_FILE_BYTES }])))
+test('το mp4 έχει όριο 60 MB, τα υπόλοιπα 5 MB', () => {
+  assert.equal(checkTicketFileSizes([{ size: MAX_VIDEO_BYTES, name: 'clip.mp4' }]), null)
+  assert.ok(checkTicketFileSizes([{ size: MAX_VIDEO_BYTES + 1, name: 'clip.mp4' }]))
+  assert.ok(checkTicketFileSizes([{ size: MAX_FILE_BYTES + 1, name: 'shot.png' }]))
+})
 test('δέχεται πέντε αρχεία ακριβώς στο συνολικό όριο', () =>
   assert.equal(checkTicketFileSizes(Array.from({ length: 5 }, () => ({ size: MAX_FILE_BYTES }))), null))
 
@@ -44,6 +50,19 @@ test('ο client δέχεται csv, excel και zip', () => {
   for (const name of ['items.csv', 'τιμοκατάλογος.XLSX', 'old.xls', 'backup.zip']) {
     assert.equal(checkTicketFilesClient([file(name, 10)]), null, name)
   }
+})
+
+test('mp4: client και sniff', () => {
+  const ftyp = Buffer.concat([
+    Buffer.from([0x00, 0x00, 0x00, 0x20]),
+    Buffer.from('ftypisom'),
+    Buffer.from([0x00, 0x00, 0x02, 0x00]),
+  ])
+  assert.equal(checkTicketFilesClient([file('demo.MP4', 10)]), null)
+  assert.deepEqual(sniffTicketFile(ftyp, 'demo.MP4'), { mime: 'video/mp4', ext: 'mp4' })
+  // Σωστή κατάληξη, λάθος bytes· και σωστά bytes με κατάληξη εκτός λίστας (mov/heic).
+  assert.equal(sniffTicketFile(Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]), 'malware.mp4'), null)
+  assert.equal(sniffTicketFile(ftyp, 'clip.mov'), null)
 })
 
 test('sniff: csv/excel/zip περνούν μόνο όταν τα bytes ταιριάζουν με την κατάληξη', () => {
