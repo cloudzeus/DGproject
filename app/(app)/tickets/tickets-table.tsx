@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useRef, useState, useTransition } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
@@ -22,6 +22,11 @@ import {
 import { requestClarification } from './followup-actions'
 import type { TicketReminderKind } from '@/lib/reminders/policy'
 import { useDismissable } from '@/components/ui/use-dismissable';
+import {
+  OPTIONAL_COLUMNS,
+  hiddenColumnsFor,
+  type OptionalColumnKey,
+} from '@/lib/tickets/table-columns'
 
 export type TicketRow = {
   id: string
@@ -59,6 +64,19 @@ const CATEGORY_LABEL: Record<string, string> = {
   question: '❓ Ερώτηση',
   billing: '💶 Χρέωση',
   other: '📋 Άλλο',
+}
+
+/** Το πλάτος του ίδιου του πίνακα — το sidebar ανοιγοκλείνει ανεξάρτητα από το viewport. */
+function useElementWidth(ref: React.RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return width
 }
 
 const CONVERTIBLE = ['new', 'analyzing', 'triaged', 'needs_info']
@@ -107,6 +125,16 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
   const [mergeOpen, setMergeOpen] = useState(false)
   const [clarifyFor, setClarifyFor] = useState<string | null>(null)
   const headerCbRef = useRef<HTMLInputElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [columnOverride, setColumnOverride] = useState<Partial<Record<OptionalColumnKey, boolean>>>({})
+
+  const tableWidth = useElementWidth(wrapRef)
+  const autoHidden = useMemo(() => hiddenColumnsFor(tableWidth), [tableWidth])
+
+  // Η επιλογή του χρήστη υπερισχύει πάντα της αυτόματης απόκρυψης.
+  const visible = (key: OptionalColumnKey) => columnOverride[key] ?? !autoHidden.has(key)
+  const colCount = 4 + OPTIONAL_COLUMNS.filter((c) => visible(c.key)).length
 
   const fmt = new Intl.DateTimeFormat('el-GR', { dateStyle: 'short', timeStyle: 'short' })
   const allSelected = rows.length > 0 && selected.size === rows.length
@@ -205,7 +233,51 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
         </div>
       )}
 
-      <div className="rounded-lg border border-black/5 bg-white shadow-fluent-2 overflow-hidden">
+      <div className="mb-2 flex justify-end">
+        <span className="relative inline-block">
+          <button
+            type="button"
+            onClick={() => setColumnsOpen((v) => !v)}
+            className="rounded-md border border-fluent-neutral-20 bg-white px-3 py-1.5 text-xs font-medium text-fluent-neutral-70 hover:bg-fluent-neutral-6"
+          >
+            Στήλες
+          </button>
+          {columnsOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setColumnsOpen(false)} />
+              <div className="absolute right-0 z-50 mt-1 w-56 rounded-lg border border-black/5 bg-white py-1 text-left shadow-fluent-16">
+                {OPTIONAL_COLUMNS.map((c) => (
+                  <label
+                    key={c.key}
+                    className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={visible(c.key)}
+                      onChange={(e) =>
+                        setColumnOverride((prev) => ({ ...prev, [c.key]: e.target.checked }))
+                      }
+                      className="rounded border-neutral-300 accent-fluent-blue-600"
+                    />
+                    {c.label}
+                  </label>
+                ))}
+                {Object.keys(columnOverride).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setColumnOverride({})}
+                    className="mt-1 block w-full border-t border-black/5 px-3 py-2 text-left text-xs text-fluent-neutral-60 hover:bg-fluent-neutral-6"
+                  >
+                    Αυτόματα, ανάλογα με το πλάτος
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </span>
+      </div>
+
+      <div ref={wrapRef} className="rounded-lg border border-black/5 bg-white shadow-fluent-2 overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-black/5 text-left text-xs uppercase tracking-wider text-fluent-neutral-50">
@@ -219,12 +291,12 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                   className="rounded border-neutral-300 accent-fluent-blue-600"
                 />
               </th>
-              <th className="px-4 py-3 font-semibold">Κωδικός</th>
+              {visible('code') && <th className="px-4 py-3 font-semibold">Κωδικός</th>}
               <th className="px-4 py-3 font-semibold">Θέμα</th>
-              <th className="px-4 py-3 font-semibold">Πηγή</th>
-              <th className="px-4 py-3 font-semibold">Κατηγορία</th>
+              {visible('source') && <th className="px-4 py-3 font-semibold">Πηγή</th>}
+              {visible('category') && <th className="px-4 py-3 font-semibold">Κατηγορία</th>}
               <th className="px-4 py-3 font-semibold">Κατάσταση</th>
-              <th className="px-4 py-3 font-semibold">Υποβλήθηκε</th>
+              {visible('createdAt') && <th className="px-4 py-3 font-semibold">Υποβλήθηκε</th>}
               <th className="px-4 py-3 font-semibold w-12" />
             </tr>
           </thead>
@@ -254,19 +326,35 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                         </button>
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-fluent-neutral-70 whitespace-nowrap">
-                      <Link href={`/tickets/${t.id}`} className="hover:underline">{t.code}</Link>
-                    </td>
+                    {visible('code') && (
+                      <td className="px-4 py-3 font-mono text-xs text-fluent-neutral-70 whitespace-nowrap">
+                        <Link href={`/tickets/${t.id}`} className="hover:underline">{t.code}</Link>
+                      </td>
+                    )}
                     <td className="px-4 py-3 max-w-md">
                       <Link href={`/tickets/${t.id}`} className="font-medium text-fluent-neutral-90 hover:text-fluent-blue-600 line-clamp-1">
                         {t.aiTitle ?? t.subject}
                       </Link>
-                      <span className="text-xs text-fluent-neutral-50">{t.reporterEmail}</span>
+                      <span className="block truncate text-xs text-fluent-neutral-50">
+                        {[
+                          !visible('code') ? t.code : null,
+                          t.reporterEmail,
+                          !visible('source') ? t.sourceName : null,
+                          !visible('category') && t.aiCategory ? CATEGORY_LABEL[t.aiCategory] : null,
+                          !visible('createdAt') ? fmt.format(new Date(t.createdAt)) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-fluent-neutral-70 whitespace-nowrap">{t.sourceName}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs">
-                      {t.aiCategory ? CATEGORY_LABEL[t.aiCategory] : '—'}
-                    </td>
+                    {visible('source') && (
+                      <td className="px-4 py-3 text-fluent-neutral-70 whitespace-nowrap">{t.sourceName}</td>
+                    )}
+                    {visible('category') && (
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
+                        {t.aiCategory ? CATEGORY_LABEL[t.aiCategory] : '—'}
+                      </td>
+                    )}
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5">
                         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_BADGE[t.status]}`}>
@@ -284,9 +372,11 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                         )}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-fluent-neutral-60 whitespace-nowrap">
-                      {fmt.format(new Date(t.createdAt))}
-                    </td>
+                    {visible('createdAt') && (
+                      <td className="px-4 py-3 text-xs text-fluent-neutral-60 whitespace-nowrap">
+                        {fmt.format(new Date(t.createdAt))}
+                      </td>
+                    )}
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="relative inline-block">
                         <button
@@ -391,7 +481,7 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                   </tr>
                   {isExpanded && (
                     <tr className="border-b border-black/5 last:border-0 bg-fluent-neutral-4/40">
-                      <td colSpan={8} className="px-6 py-4">
+                      <td colSpan={colCount} className="px-6 py-4">
                         {!history ? (
                           <p className="text-sm text-fluent-neutral-60">Φόρτωση ιστορικού…</p>
                         ) : (
