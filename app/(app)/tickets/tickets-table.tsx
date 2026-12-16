@@ -215,6 +215,20 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
     })
   }
 
+  /**
+   * Επιλυμένο ticket: η εργασία έχει ήδη ολοκληρωθεί, οπότε το κλείσιμο είναι
+   * μόνο η τελική σφραγίδα — ίδιο action με το μαζικό κλείσιμο της μπάρας.
+   */
+  const closeResolved = (ticketId: string) => {
+    setOpenMenu(null)
+    if (!confirm('Οριστικό κλείσιμο του ticket;')) return
+    startTransition(async () => {
+      const res = await bulkUpdateTicketStatus({ ticketIds: [ticketId], action: 'close' })
+      if (res.updated === 0) alert('Το ticket δεν ήταν σε κατάσταση που επιτρέπει κλείσιμο.')
+      router.refresh()
+    })
+  }
+
   /** Κλείσιμο ticket = ολοκλήρωση της εργασίας του, με τις ίδιες φόρμες που έχει το board. */
   const completeTask = (taskId: string, hours: number | null) => {
     startTransition(async () => {
@@ -506,7 +520,18 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                                   Friendly reminder
                                 </button>
                               )}
-                              {t.taskId && !CLOSE_HIDDEN.includes(t.status) && (
+                              {t.status === 'resolved' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAssignOpen(false)
+                                    closeResolved(t.id)
+                                  }}
+                                  className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
+                                >
+                                  Οριστικό κλείσιμο
+                                </button>
+                              ) : t.taskId && !CLOSE_HIDDEN.includes(t.status) ? (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -516,9 +541,9 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                                   }}
                                   className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
                                 >
-                                  Κλείσιμο
+                                  Κλείσιμο (ολοκλήρωση εργασίας)
                                 </button>
-                              )}
+                              ) : null}
                               {REJECTABLE.includes(t.status) && (
                                 <button
                                   type="button"
