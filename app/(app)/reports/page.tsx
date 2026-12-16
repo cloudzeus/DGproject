@@ -2,6 +2,7 @@ import { auth } from '@/auth';
 import { resolveRange, rangeLabel } from '@/lib/reports/shared';
 import { buildOverviewReport } from '@/lib/reports/overview';
 import { buildProjectsReport } from '@/lib/reports/projects';
+import { buildHoursReport } from '@/lib/reports/hours';
 import { buildCustomersReport } from '@/lib/reports/customers';
 import { buildTasksReport } from '@/lib/reports/tasks';
 import { buildTicketsReport } from '@/lib/reports/tickets';
@@ -9,6 +10,7 @@ import { buildUsersReport } from '@/lib/reports/users';
 import { ReportsShell, type ReportTab } from './reports-shell';
 import { OverviewTab } from './overview-tab';
 import { ProjectsTab } from './projects-tab';
+import { HoursTab } from './hours-tab';
 import { CustomersTab } from './customers-tab';
 import { TasksTab } from './tasks-tab';
 import { TicketsTab } from './tickets-tab';
@@ -16,7 +18,7 @@ import { UsersTab } from './users-tab';
 
 export const dynamic = 'force-dynamic';
 
-const VALID_TABS: ReportTab[] = ['overview', 'projects', 'customers', 'tasks', 'tickets', 'users'];
+const VALID_TABS: ReportTab[] = ['overview', 'projects', 'hours', 'customers', 'tasks', 'tickets', 'users'];
 
 export default async function ReportsPage({
   searchParams,
@@ -45,6 +47,11 @@ export default async function ReportsPage({
     case 'projects': {
       const data = await buildProjectsReport(scope);
       content = <ProjectsTab data={data} />;
+      break;
+    }
+    case 'hours': {
+      const data = await buildHoursReport(scope);
+      content = <HoursTab data={data} />;
       break;
     }
     case 'customers': {

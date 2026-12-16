@@ -6,11 +6,12 @@ import { cn } from '@/lib/utils';
 import { PeriodPicker } from '@/components/reports/period-picker';
 import type { PeriodPreset } from '@/lib/reports/shared';
 
-export type ReportTab = 'overview' | 'projects' | 'customers' | 'tasks' | 'tickets' | 'users';
+export type ReportTab = 'overview' | 'projects' | 'hours' | 'customers' | 'tasks' | 'tickets' | 'users';
 
 const TABS: { id: ReportTab; label: string; privilegedOnly?: boolean }[] = [
   { id: 'overview', label: 'Επισκόπηση' },
   { id: 'projects', label: 'Έργα' },
+  { id: 'hours', label: 'Ώρες' },
   { id: 'customers', label: 'Πελάτες', privilegedOnly: true },
   { id: 'users', label: 'Παραγωγικότητα', privilegedOnly: true },
   { id: 'tasks', label: 'Tasks' },
