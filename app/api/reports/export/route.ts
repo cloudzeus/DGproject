@@ -25,6 +25,7 @@ import { resolveRange } from '@/lib/reports/shared';
 import { buildOverviewReport } from '@/lib/reports/overview';
 import { buildProjectsReport } from '@/lib/reports/projects';
 import { buildCustomersReport } from '@/lib/reports/customers';
+import { buildHoursReport } from '@/lib/reports/hours';
 import { buildTasksReport } from '@/lib/reports/tasks';
 import { buildTicketsReport } from '@/lib/reports/tickets';
 import { buildUsersReport } from '@/lib/reports/users';
@@ -434,6 +435,14 @@ export async function GET(req: NextRequest) {
         `projects-report-${stampForCsv}.csv`,
         ['Έργο', 'Κατάσταση', 'Ολοκλ. περιόδου', 'Velocity/εβδ', 'Net flow', 'Εντός προθεσμίας %', 'Ώρες tracked', 'Χρεώσιμες ώρες', 'Κόστος εργασίας (EUR)', 'Ωριαία τιμή (EUR)', 'Ώρες εκτίμηση', 'Μ.ό. cycle (h)', 'Εκπρόθεσμα'],
         d.rows.map((p) => [p.name, p.status, p.completedInPeriod, p.velocityPerWeek, p.netFlow, p.onTimePct, p.trackedHours, p.billableHours, p.laborCost, 80, p.estimatedHours, p.avgCycleHours, p.overdue]),
+      );
+    }
+    if (rawTab === 'hours') {
+      const d = await buildHoursReport(scope);
+      return csvResponse(
+        `hours-report-${stampForCsv}.csv`,
+        ['Ημερομηνία ολοκλήρωσης', 'Έργο', 'Εργασία', 'Ticket', 'Ολοκλήρωσε', 'Χρεώσιμες ώρες'],
+        d.entries.map((e) => [e.completedAt.slice(0, 10), e.projectName, e.title, e.ticketCode, e.completedBy, e.hours]),
       );
     }
     if (rawTab === 'customers') {
