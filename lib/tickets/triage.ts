@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { richTextToPlain } from '@/lib/rich-text'
 import { createNotifications } from '@/lib/notifications'
 import { getUserLoads } from '@/lib/task-scheduling'
 import { findSimilarTasks, findKnowledgeEntries } from '@/lib/tickets/similar'
@@ -162,7 +163,8 @@ async function runLlmTriage(ticket: {
     originProjectId ? loadProjectHistory(originProjectId, ticket.id) : Promise.resolve(null),
   ])
   const thread = formatTicketThread(ticket.messages)
-  const searchText = `${ticket.subject}\n${ticket.body}\n${thread}`
+  const ticketBody = richTextToPlain(ticket.body)
+  const searchText = `${ticket.subject}\n${ticketBody}\n${thread}`
   const [similarTasks, kbEntries, loads] = await Promise.all([
     history?.project ? Promise.resolve([]) : findSimilarTasks(searchText),
     history?.project ? Promise.resolve([]) : findKnowledgeEntries(searchText),
@@ -178,7 +180,7 @@ async function runLlmTriage(ticket: {
   const userMsg = `TICKET (πηγή: ${maskPii(ticket.source.name)}, σελίδα: ${maskPii(ticket.originUrl)}):
 Θέμα: ${maskPii(ticket.subject)}
 Κείμενο:
-${maskPii(ticket.body).slice(0, 4000)}
+${maskPii(ticketBody).slice(0, 4000)}
 
 ΠΡΟΣΦΑΤΗ ΣΥΖΗΤΗΣΗ ΤΟΥ TICKET:
 ${thread}

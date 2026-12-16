@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { richTextToPlain } from '@/lib/rich-text'
 import { maskPII } from '@/lib/tickets/mask'
 
 export type TicketProjectReference = {
@@ -60,11 +61,12 @@ export async function loadProjectHistory(projectId: string, excludeTicketId?: st
   return { project, tasks, tickets }
 }
 
+// Τα σώματα μηνυμάτων είναι πλέον HTML από τον editor· το μοντέλο θέλει κείμενο.
 const text = (value: string | null, limit: number) =>
-  value ? maskPII(value).slice(0, limit) : '—'
+  value ? maskPII(richTextToPlain(value)).slice(0, limit) : '—'
 const date = (value: Date | null) => value?.toISOString().slice(0, 10) ?? '—'
 
-const words = (value: string) => value.toLocaleLowerCase('el').normalize('NFD')
+const words = (value: string) => richTextToPlain(value).toLocaleLowerCase('el').normalize('NFD')
   .replace(/\p{M}/gu, '').replace(/ς/g, 'σ').match(/[\p{L}\p{N}]{4,}/gu) ?? []
 
 export const ticketThreadSelect = {

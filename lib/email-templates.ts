@@ -157,9 +157,14 @@ export type Quote = {
   body: string;
   tone?: 'info' | 'success' | 'warning' | 'neutral';
   caption?: string;
+  /**
+   * Το `body` είναι ΗΔΗ καθαρισμένο HTML (από το `sanitizeRichText`) και μπαίνει
+   * αυτούσιο. Χωρίς αυτό το flag το σώμα γίνεται escape — η ασφαλής προεπιλογή.
+   */
+  html?: boolean;
 };
 
-export function quote({ body, tone = 'info', caption }: Quote): string {
+export function quote({ body, tone = 'info', caption, html = false }: Quote): string {
   const palette =
     tone === 'success'
       ? { bg: BRAND.successBg, border: BRAND.success }
@@ -173,9 +178,10 @@ export function quote({ body, tone = 'info', caption }: Quote): string {
     ? `<div style="font-size:11px;color:${BRAND.textDim};margin:0 0 6px;">${escapeHtml(caption)}</div>`
     : '';
 
+  const whiteSpace = html ? '' : 'white-space:pre-wrap;';
   return `
     ${captionLine}
-    <blockquote style="margin:0 0 16px;padding:14px 18px;background:${palette.bg};border-left:4px solid ${palette.border};border-radius:8px;font-size:14px;color:${BRAND.text};line-height:1.55;white-space:pre-wrap;word-break:break-word;">${escapeHtml(body)}</blockquote>`;
+    <blockquote style="margin:0 0 16px;padding:14px 18px;background:${palette.bg};border-left:4px solid ${palette.border};border-radius:8px;font-size:14px;color:${BRAND.text};line-height:1.55;${whiteSpace}word-break:break-word;">${html ? body : escapeHtml(body)}</blockquote>`;
 }
 
 export type Attachment = { name: string; title?: string | null; url: string };

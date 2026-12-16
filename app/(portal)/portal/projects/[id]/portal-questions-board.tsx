@@ -1,6 +1,8 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { RichText, richTextPreview } from '@/components/ui/rich-text';
 import { useRouter } from 'next/navigation';
 import {
   ChatBubblesQuestion20Regular,
@@ -50,6 +52,7 @@ export function PortalQuestionsBoard({ tasks }: { tasks: PortalTask[] }) {
   const [filter, setFilter] = useState<QuestionFilter>('all');
   const [selected, setSelected] = useState<BoardItem | null>(null);
   const [answer, setAnswer] = useState('');
+  const [answerPlain, setAnswerPlain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -171,11 +174,11 @@ export function PortalQuestionsBoard({ tasks }: { tasks: PortalTask[] }) {
                     <article key={item.question.id} className="rounded-lg border border-black/5 bg-white p-3 shadow-fluent-2">
                       <p className="line-clamp-1 text-[10px] font-medium text-fluent-blue-700">{item.task.title}</p>
                       <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-fluent-neutral-90">
-                        {item.question.question}
+                        {richTextPreview(item.question.question)}
                       </p>
                       {item.question.answer && (
                         <p className="mt-2 line-clamp-2 rounded-md bg-fluent-neutral-4 p-2 text-[11px] leading-relaxed text-fluent-neutral-70">
-                          {item.question.answer}
+                          {richTextPreview(item.question.answer)}
                         </p>
                       )}
                       <div className="mt-3 border-t border-black/5 pt-2 text-[10px] text-fluent-neutral-60">
@@ -212,17 +215,13 @@ export function PortalQuestionsBoard({ tasks }: { tasks: PortalTask[] }) {
               <p className="text-[11px] text-fluent-neutral-60">
                 {selected.question.askedByName} · {fmt.format(new Date(selected.question.createdAt))}
               </p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fluent-neutral-90">
-                {selected.question.question}
-              </p>
+              <RichText className="mt-2 text-sm leading-relaxed text-fluent-neutral-90" value={selected.question.question} />
             </div>
 
             {selected.question.answer ? (
               <div className="rounded-lg bg-fluent-neutral-4 p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-fluent-neutral-60">Η απάντησή σας</p>
-                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-fluent-neutral-80">
-                  {selected.question.answer}
-                </p>
+                <RichText className="mt-1.5 text-sm leading-relaxed text-fluent-neutral-80" value={selected.question.answer} />
                 {selected.question.answeredAt && (
                   <p className="mt-2 text-[10px] tabular-nums text-fluent-neutral-50">
                     {fmt.format(new Date(selected.question.answeredAt))}
@@ -234,7 +233,7 @@ export function PortalQuestionsBoard({ tasks }: { tasks: PortalTask[] }) {
                 className="space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!answer.trim() || pending) return;
+                  if (answerPlain.length === 0 || pending) return;
                   startTransition(async () => {
                     setError(null);
                     const result = await answerPortalQuestion(selected.question.id, answer);
@@ -249,25 +248,22 @@ export function PortalQuestionsBoard({ tasks }: { tasks: PortalTask[] }) {
               >
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-fluent-neutral-80">Η απάντησή σας</span>
-                  <textarea
+                  <RichTextEditor
+                    ariaLabel="Η απάντησή σας"
                     autoFocus
-                    required
-                    rows={5}
-                    maxLength={5000}
-                    value={answer}
-                    onChange={(event) => setAnswer(event.target.value)}
+                    minHeight={130}
                     placeholder="Γράψτε την απάντησή σας…"
-                    className="w-full resize-y rounded-md border border-fluent-neutral-20 bg-white px-3 py-2 text-sm leading-relaxed text-fluent-neutral-90 outline-none transition-colors placeholder:text-fluent-neutral-50 focus:border-fluent-blue-500 focus:ring-1 focus:ring-fluent-blue-500"
+                    onChange={(html, plain) => { setAnswer(html); setAnswerPlain(plain) }}
                   />
                 </label>
                 {error && <p role="alert" className="text-xs text-fluent-accent-red">{error}</p>}
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[10px] tabular-nums text-fluent-neutral-50">{answer.length}/5000</span>
+                  <span className="text-[10px] tabular-nums text-fluent-neutral-50">{answerPlain.length}/5000</span>
                   <Button
                     type="submit"
                     variant="primary"
                     icon={<Send20Regular />}
-                    disabled={pending || !answer.trim()}
+                    disabled={pending || answerPlain.length === 0}
                   >
                     {pending ? 'Αποστολή…' : 'Αποστολή απάντησης'}
                   </Button>

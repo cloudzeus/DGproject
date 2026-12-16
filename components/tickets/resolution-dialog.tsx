@@ -8,6 +8,7 @@ import {
   getResolutionPromptInfo,
 } from '@/app/(app)/tickets/resolution-actions';
 import { useDismissable } from '@/components/ui/use-dismissable';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 
 export type ResolutionPromptInfo = { ticketId: string; code: string; subject: string };
 
@@ -33,6 +34,7 @@ export function ResolutionDialog({
   useDismissable(onClose);
 
   const [text, setText] = useState('');
+  const [plain, setPlain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -74,13 +76,13 @@ export function ResolutionDialog({
           </div>
 
           <div className="space-y-3 p-4">
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={4000}
-              rows={7}
+            <RichTextEditor
+              ariaLabel="Η λύση"
+              autoFocus
+              disabled={pending}
+              minHeight={180}
               placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Ό,τι γράψετε φεύγει αυτούσιο στον πελάτη."
-              className="w-full rounded-lg border border-fluent-neutral-20 p-3 text-sm text-fluent-neutral-90 focus:border-fluent-blue-500 focus:outline-none"
+              onChange={(html, nextPlain) => { setText(html); setPlain(nextPlain) }}
             />
             {error && <p className="text-sm text-fluent-accent-red">{error}</p>}
           </div>
@@ -98,7 +100,7 @@ export function ResolutionDialog({
               <button
                 type="button"
                 onClick={save}
-                disabled={pending || !text.trim()}
+                disabled={pending || plain.length === 0}
                 className="rounded-md bg-fluent-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fluent-blue-700 disabled:opacity-50"
               >
                 {pending ? 'Αποθήκευση…' : 'Αποθήκευση λύσης'}

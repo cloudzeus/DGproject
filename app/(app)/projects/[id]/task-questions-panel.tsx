@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { RichText } from '@/components/ui/rich-text';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -429,6 +431,7 @@ export function NewQuestionComposer({
 }) {
   const [askedToId, setAskedToId] = useState<string>(members[0]?.id ?? '');
   const [question, setQuestion] = useState('');
+  const [questionPlain, setQuestionPlain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -442,7 +445,7 @@ export function NewQuestionComposer({
       setError('Επίλεξε παραλήπτη.');
       return;
     }
-    if (question.trim().length < 2) {
+    if (questionPlain.length < 2) {
       setError('Γράψε την ερώτησή σου.');
       return;
     }
@@ -450,7 +453,7 @@ export function NewQuestionComposer({
     startTransition(async () => {
       const fd = new FormData();
       fd.set('askedToId', askedToId);
-      fd.set('question', question.trim());
+      fd.set('question', question);
       if (parentId) fd.set('parentId', parentId);
       const res = await askTaskQuestion(projectId, taskId, fd);
       if (!res.ok) {
@@ -522,14 +525,12 @@ export function NewQuestionComposer({
         <label className="block text-[11px] font-semibold uppercase tracking-wider text-fluent-blue-700 mb-1.5">
           Η ερώτησή σου{target ? ` προς ${target.name || target.email}` : ''}
         </label>
-        <textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          rows={3}
-          placeholder="π.χ. Ποια προθεσμία ισχύει για την παράδοση της φάσης Α;"
-          className="w-full px-3 py-2 rounded-md border border-fluent-blue-200 bg-white text-sm focus:border-fluent-blue-500 focus:outline-none resize-none"
+        <RichTextEditor
+          ariaLabel="Η ερώτησή σου"
           autoFocus
-          maxLength={4000}
+          minHeight={100}
+          placeholder="π.χ. Ποια προθεσμία ισχύει για την παράδοση της φάσης Α;"
+          onChange={(html, plain) => { setQuestion(html); setQuestionPlain(plain) }}
         />
       </div>
 
@@ -705,9 +706,7 @@ export function QuestionCard({
               <StatusPill answered={!!question.answer} />
               <EmailTrackingBadge tracking={question.questionEmail} />
             </div>
-            <p className="mt-1.5 text-sm text-fluent-neutral-90 whitespace-pre-wrap break-words">
-              {question.question}
-            </p>
+            <RichText className="mt-1.5 text-sm text-fluent-neutral-90" value={question.question} />
             {questionAttachments.length > 0 && (
               <AttachmentList
                 projectId={projectId}
@@ -753,9 +752,7 @@ export function QuestionCard({
                 </span>
                 <EmailTrackingBadge tracking={question.answerEmail} />
               </div>
-              <p className="mt-1.5 text-sm text-fluent-neutral-90 whitespace-pre-wrap break-words">
-                {question.answer}
-              </p>
+              <RichText className="mt-1.5 text-sm text-fluent-neutral-90" value={question.answer} />
               {answerAttachments.length > 0 && (
                 <AttachmentList
                   projectId={projectId}
@@ -871,6 +868,7 @@ function AnswerComposer({
   onAnswered: () => void;
 }) {
   const [answer, setAnswer] = useState('');
+  const [answerPlain, setAnswerPlain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -880,13 +878,13 @@ function AnswerComposer({
 
   function handleSubmit() {
     setError(null);
-    if (answer.trim().length < 1) {
+    if (answerPlain.length < 1) {
       setError('Γράψε την απάντησή σου.');
       return;
     }
     startTransition(async () => {
       const fd = new FormData();
-      fd.set('answer', answer.trim());
+      fd.set('answer', answer);
       const res = await answerTaskQuestion(projectId, questionId, fd);
       if (!res.ok) {
         setError(res.error ?? 'Σφάλμα.');
@@ -917,14 +915,12 @@ function AnswerComposer({
   return (
     // Not a <form>: rendered inside parent TaskForm's <form>; submit goes via button onClick.
     <div role="group" aria-label="Απάντηση" className="p-3 bg-white border-t border-black/5 space-y-2.5">
-      <textarea
-        value={answer}
-        onChange={(e) => setAnswer(e.target.value)}
-        rows={3}
-        placeholder="Η απάντησή σου…"
-        className="w-full px-3 py-2 rounded-md border border-fluent-neutral-20 text-sm focus:border-fluent-blue-500 focus:outline-none resize-none"
+      <RichTextEditor
+        ariaLabel="Η απάντησή σου"
         autoFocus
-        maxLength={4000}
+        minHeight={100}
+        placeholder="Η απάντησή σου…"
+        onChange={(html, plain) => { setAnswer(html); setAnswerPlain(plain) }}
       />
 
       {pendingFile ? (

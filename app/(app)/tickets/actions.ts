@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToHtml, sanitizeRichText } from '@/lib/rich-text'
 import { syncTaskCalendar } from '@/lib/task-calendar-sync'
 import { notifyTaskAssignment } from '@/lib/notifications'
 import { normalizeToBusinessHours } from '@/lib/business-hours'
@@ -37,7 +38,7 @@ export async function updateTicketAi(input: {
     where: { id: input.ticketId },
     data: {
       aiTitle: input.title.slice(0, 200),
-      aiDescription: input.description.slice(0, 8000),
+      aiDescription: sanitizeRichText(input.description).slice(0, RICH_TEXT_MAX_LENGTH),
       aiCategory: input.category,
       aiPriority: input.priority,
       events: { create: { type: 'note', actorId, payload: JSON.stringify({ edited: 'ai_fields' }) } },
@@ -165,7 +166,7 @@ export async function rejectTicket(input: { ticketId: string; reason: string; no
     where: { id: ticket.id },
     data: {
       status: 'rejected',
-      events: { create: { type: 'rejected', actorId, payload: JSON.stringify({ reason: input.reason.slice(0, 1000) }) } },
+      events: { create: { type: 'rejected', actorId, payload: JSON.stringify({ reason: sanitizeRichText(input.reason).slice(0, RICH_TEXT_MAX_LENGTH) }) } },
     },
   })
   if (input.notifyReporter) {
@@ -376,5 +377,11 @@ export async function getTicketHistory(ticketId: string) {
     },
   })
   if (!ticket) return null
-  return ticket
+  // Ο client δείχνει τα μηνύματα ως HTML — καθαρίζονται εδώ, στον server.
+  return {
+    ...ticket,
+    messages: ticket.messages.map((m) => ({
+      id: m.id, direction: m.direction, createdAt: m.createdAt, bodyHtml: richTextToHtml(m.body),
+    })),
+  }
 }

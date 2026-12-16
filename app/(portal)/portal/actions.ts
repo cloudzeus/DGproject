@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from '@/lib/rich-text'
 import { getPortalScope, type PortalScope } from '@/lib/portal/scope'
 import { taskVisibilityFilter } from '@/lib/tasks/visibility'
 import { nextTicketCode } from '@/lib/tickets/codes'
@@ -43,7 +44,7 @@ export async function createPortalTicket(input: FormData) {
   }
 
   const subject = text('subject').trim().slice(0, 200)
-  const body = text('body').trim().slice(0, 5000)
+  const body = sanitizeRichText(text('body')).slice(0, RICH_TEXT_MAX_LENGTH)
   const originProjectId = text('projectId').trim() || null
   // The browser may suggest a project, but the server accepts only one from the
   // authenticated company's scope. A forged id never attaches another project.
@@ -52,7 +53,7 @@ export async function createPortalTicket(input: FormData) {
   }
   const rawPriority = text('priority') || 'medium'
   if (subject.length < 3) return { ok: false as const, error: 'Το θέμα είναι πολύ σύντομο.' }
-  if (body.length < 10) return { ok: false as const, error: 'Η περιγραφή είναι πολύ σύντομη.' }
+  if (richTextToPlain(body).length < 10) return { ok: false as const, error: 'Η περιγραφή είναι πολύ σύντομη.' }
   if (!PORTAL_PRIORITIES.includes(rawPriority as PortalPriority)) {
     return { ok: false as const, error: 'Μη έγκυρη σημαντικότητα.' }
   }
@@ -175,8 +176,8 @@ export async function createPortalTicket(input: FormData) {
 
 export async function replyToPortalTicket(ticketId: string, body: string) {
   const { scope } = await requirePortal()
-  const text = body.trim().slice(0, 3000)
-  if (!text) return { ok: false as const, error: 'Το μήνυμα είναι κενό.' }
+  const text = sanitizeRichText(body).slice(0, RICH_TEXT_MAX_LENGTH)
+  if (richTextToPlain(text).length === 0) return { ok: false as const, error: 'Το μήνυμα είναι κενό.' }
 
   const ticket = await prisma.ticket.findUnique({
     where: { id: ticketId },

@@ -1,4 +1,5 @@
 import type { ProjectReportAnalytics, ProjectReportProject } from './project-report-analytics';
+import { richTextToPlain } from '@/lib/rich-text';
 
 export type ProjectReportJourneyItem = {
   date: string;
@@ -126,7 +127,7 @@ export function buildProjectReportPromptDataset(
     tasks: project.tasks.map((task) => ({
       id: task.id,
       title: task.title,
-      description: task.description,
+      description: richTextToPlain(task.description ?? ''),
       status: task.status,
       priority: task.priority,
       visibility: task.visibility,

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToHtml, sanitizeRichText } from '@/lib/rich-text';
 import { uploadFileToCDN, deleteFileFromCDN } from '@/lib/bunnycdn';
 import { syncTaskCalendar, removeTaskCalendar } from '@/lib/task-calendar-sync';
 import { syncTaskTeams, removeTaskTeams } from '@/lib/task-teams-sync';
@@ -176,7 +177,7 @@ async function notifyAssignees(
           Ο/Η <strong>${escapeHtml(senderName)}</strong> ${verb}.
         </p>
         ${statRow(tiles)}
-        ${task.description?.trim() ? quote({ body: task.description, tone: 'neutral', caption: 'Περιγραφή' }) : ''}
+        ${task.description?.trim() ? quote({ body: richTextToHtml(task.description), tone: 'neutral', caption: 'Περιγραφή', html: true }) : ''}
         ${
           task.startDate
             ? `<p style="font-size:12px;color:${BRAND.textSoft};margin:0 0 16px;">⏱ Έναρξη: <strong style="color:${BRAND.text};">${escapeHtml(formatGreekDateTime(task.startDate))}</strong>${
@@ -254,7 +255,7 @@ function parseDateTimeWithIntent(
 
 function parseTask(formData: FormData) {
   const title = String(formData.get('title') ?? '').trim();
-  const description = String(formData.get('description') ?? '').trim() || null;
+  const description = sanitizeRichText(String(formData.get('description') ?? '')).slice(0, RICH_TEXT_MAX_LENGTH) || null;
   const statusRaw = String(formData.get('status') ?? 'todo') as TaskStatus;
   const status: TaskStatus = STATUSES.includes(statusRaw) ? statusRaw : 'todo';
   const priorityRaw = String(formData.get('priority') ?? 'medium') as TaskPriority;

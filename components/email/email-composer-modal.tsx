@@ -5,15 +5,11 @@ import { motion } from 'framer-motion';
 import {
   Dismiss20Regular,
   Send20Regular,
-  TextBold20Regular,
-  TextItalic20Regular,
-  TextUnderline20Regular,
-  Link20Regular,
-  TextBulletList20Regular,
   Attach20Regular,
   Document20Regular,
 } from '@fluentui/react-icons';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { useDismissable } from '@/components/ui/use-dismissable';
 
 export type EmailRecipientOption = {
@@ -95,7 +91,7 @@ export function EmailComposerModal({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
-  const editorRef = useRef<HTMLDivElement | null>(null);
+  const [body, setBody] = useState(defaultBody);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -105,26 +101,13 @@ export function EmailComposerModal({
       setSubject(defaultSubject);
       setFiles([]);
       setError(null);
-      // Reset editor content when re-opened.
-      requestAnimationFrame(() => {
-        if (editorRef.current) editorRef.current.innerHTML = defaultBody;
-      });
+      setBody(defaultBody);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   function toggleRecipient(list: string[], setList: (v: string[]) => void, email: string) {
     setList(list.includes(email) ? list.filter((e) => e !== email) : [...list, email]);
-  }
-
-  function exec(cmd: string, value?: string) {
-    editorRef.current?.focus();
-    document.execCommand(cmd, false, value);
-  }
-
-  function handleInsertLink() {
-    const url = window.prompt('URL συνδέσμου:', 'https://');
-    if (url) exec('createLink', url);
   }
 
   function handlePickFiles(picked: FileList | null) {
@@ -161,7 +144,7 @@ export function EmailComposerModal({
       setError('Το θέμα δεν μπορεί να είναι κενό.');
       return;
     }
-    const bodyHtml = editorRef.current?.innerHTML ?? '';
+    const bodyHtml = body;
     if (bodyHtml.replace(/<[^>]+>/g, '').trim().length === 0) {
       setError('Το μήνυμα δεν μπορεί να είναι κενό.');
       return;
@@ -254,29 +237,12 @@ export function EmailComposerModal({
 
           <div>
             <label className="text-xs font-semibold text-fluent-neutral-70 block mb-1">Μήνυμα</label>
-            <div className="flex items-center gap-0.5 px-2 h-9 border border-black/10 border-b-0 rounded-t-md bg-fluent-neutral-4">
-              <ToolbarBtn onClick={() => exec('bold')} title="Bold (Ctrl+B)">
-                <TextBold20Regular />
-              </ToolbarBtn>
-              <ToolbarBtn onClick={() => exec('italic')} title="Italic (Ctrl+I)">
-                <TextItalic20Regular />
-              </ToolbarBtn>
-              <ToolbarBtn onClick={() => exec('underline')} title="Underline (Ctrl+U)">
-                <TextUnderline20Regular />
-              </ToolbarBtn>
-              <div className="w-px h-5 bg-black/10 mx-1" />
-              <ToolbarBtn onClick={() => exec('insertUnorderedList')} title="Λίστα">
-                <TextBulletList20Regular />
-              </ToolbarBtn>
-              <ToolbarBtn onClick={handleInsertLink} title="Σύνδεσμος">
-                <Link20Regular />
-              </ToolbarBtn>
-            </div>
-            <div
-              ref={editorRef}
-              contentEditable
-              suppressContentEditableWarning
-              className="min-h-[180px] max-h-[40vh] overflow-y-auto px-3 py-2 border border-black/10 rounded-b-md text-sm focus:outline-none focus:ring-2 focus:ring-fluent-blue-200 prose prose-sm max-w-none"
+            <RichTextEditor
+              defaultValue={defaultBody}
+              onChange={(html) => setBody(html)}
+              ariaLabel="Μήνυμα email"
+              minHeight={180}
+              disabled={sending}
             />
           </div>
 
@@ -348,28 +314,6 @@ export function EmailComposerModal({
         </div>
       </motion.div>
     </div>
-  );
-}
-
-function ToolbarBtn({
-  onClick,
-  children,
-  title,
-}: {
-  onClick: () => void;
-  children: React.ReactNode;
-  title: string;
-}) {
-  return (
-    <button
-      type="button"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      title={title}
-      className="h-7 w-7 rounded hover:bg-black/5 flex items-center justify-center text-fluent-neutral-80"
-    >
-      {children}
-    </button>
   );
 }
 

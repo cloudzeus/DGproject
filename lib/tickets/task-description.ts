@@ -1,3 +1,5 @@
+import { richTextToPlain } from '@/lib/rich-text'
+
 export type TicketDescriptionSource = {
   code: string
   body: string
@@ -11,5 +13,5 @@ export type TicketDescriptionSource = {
  * deliberately not accepted as an input here.
  */
 export function buildTicketTaskDescription(ticket: TicketDescriptionSource): string {
-  return `${ticket.body.trim()}\n\n---\nΑπό ticket ${ticket.code} (${ticket.reporterEmail})\nΣελίδα: ${ticket.originUrl.slice(0, 500)}`
+  return `${richTextToPlain(ticket.body)}\n\n---\nΑπό ticket ${ticket.code} (${ticket.reporterEmail})\nΣελίδα: ${ticket.originUrl.slice(0, 500)}`
 }

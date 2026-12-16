@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { richTextToPlain } from '@/lib/rich-text';
 import {
   graphIsConfigured,
   createCalendarEvent,
@@ -69,7 +70,7 @@ function buildEventFromTask(task: TaskForSync): TaskCalendarEvent | null {
   }
 
   const link = APP_URL ? `${APP_URL.replace(/\/$/, '')}/board` : '';
-  const desc = task.description?.trim() ? `<p>${escapeHtml(task.description)}</p>` : '';
+  const desc = task.description?.trim() ? `<p>${escapeHtml(richTextToPlain(task.description))}</p>` : '';
   const projectLine = `<p style="margin:0 0 8px;color:#616161;font-size:12px;">${escapeHtml(task.project.name)} · Προτεραιότητα: ${escapeHtml(task.priority)}</p>`;
   const linkLine = link ? `<p style="margin-top:12px;"><a href="${link}">Άνοιγμα στο A-Sisyphus</a></p>` : '';
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
+import { richTextPreview } from '@/components/ui/rich-text';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, type MotionStyle } from 'framer-motion';
 import {
@@ -1508,7 +1509,7 @@ function StaticBoardCard({
         <Badge variant={PRIORITY_VARIANT[task.priority]}>{PRIORITY_LABEL[task.priority]}</Badge>
       </div>
       {task.description && (
-        <p className="text-xs text-fluent-neutral-60 mt-1 line-clamp-2">{task.description}</p>
+        <p className="text-xs text-fluent-neutral-60 mt-1 line-clamp-2">{richTextPreview(task.description)}</p>
       )}
       <div className="flex items-center justify-between mt-3">
         <div className="flex items-center gap-2 text-[11px] text-fluent-neutral-60">

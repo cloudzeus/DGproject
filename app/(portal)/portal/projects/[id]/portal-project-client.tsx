@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import { RichText } from '@/components/ui/rich-text';
 import { useRouter } from 'next/navigation';
 import {
   ChevronDown16Regular,
@@ -282,9 +283,7 @@ function TaskRow({
       {open && (
         <div className="animate-fade-in space-y-5 border-t border-fluent-neutral-8 bg-fluent-neutral-4/50 px-4 py-4 sm:px-6">
           {task.description && (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-fluent-neutral-80">
-              {task.description}
-            </p>
+            <RichText className="text-sm leading-relaxed text-fluent-neutral-80" value={task.description} />
           )}
 
           <PriorityPicker taskId={task.id} current={task.priority} done={state === 'done'} />

@@ -4,6 +4,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from '@/lib/rich-text'
 
 // Resolution capture is open to employees only — the person completing the
 // task is usually NOT a triager (spec §1).
@@ -21,8 +22,8 @@ async function requireUser(): Promise<string> {
  */
 export async function saveResolution(input: { ticketId: string; text: string }) {
   const userId = await requireUser()
-  const text = input.text.trim().slice(0, 4000)
-  if (!text) return { ok: false as const, error: 'Γράψτε τη λύση πριν την αποθήκευση.' }
+  const text = sanitizeRichText(input.text).slice(0, RICH_TEXT_MAX_LENGTH)
+  if (richTextToPlain(text).length === 0) return { ok: false as const, error: 'Γράψτε τη λύση πριν την αποθήκευση.' }
 
   const ticket = await prisma.ticket.findUnique({
     where: { id: input.ticketId },

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { richTextToHtml } from '@/lib/rich-text'
 import { getUserLoads } from '@/lib/task-scheduling'
 import { TICKET_STATUS_LABEL } from '@/lib/tickets/status-labels'
 import { TicketDetailClient } from './ticket-detail-client'
@@ -108,12 +109,14 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
           aiConfidence: ticket.aiConfidence,
           aiError: ticket.aiError,
           resolutionSummary: ticket.resolutionSummary,
+          aiDescriptionHtml: richTextToHtml(ticket.aiDescription ?? ticket.body),
+          resolutionSummaryHtml: richTextToHtml(ticket.resolutionSummary),
           task: ticket.task
             ? { id: ticket.task.id, title: ticket.task.title, status: ticket.task.status, projectId: ticket.task.projectId, projectName: ticket.task.project.name }
             : null,
         }}
         attachments={ticket.attachments.map((a) => ({ id: a.id, name: a.name, url: a.url, mimeType: a.mimeType }))}
-        messages={ticket.messages.map((m) => ({ id: m.id, direction: m.direction, body: m.body, createdAt: m.createdAt.toISOString() }))}
+        messages={ticket.messages.map((m) => ({ id: m.id, direction: m.direction, bodyHtml: richTextToHtml(m.body), createdAt: m.createdAt.toISOString() }))}
         projects={projects}
         users={users}
         events={events}

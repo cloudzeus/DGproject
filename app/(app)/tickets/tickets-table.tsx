@@ -19,9 +19,17 @@ import {
   getTicketHistory,
   rejectTicket,
 } from './actions'
-import { requestClarification } from './followup-actions'
+import { requestClarification, replyToReporter } from './followup-actions'
+import { updateTaskStatus } from '@/app/(app)/board/actions'
+import { BillableHoursDialog } from '@/components/tasks/billable-hours-dialog'
+import {
+  ResolutionDialog,
+  checkResolutionPrompt,
+  type ResolutionPromptInfo,
+} from '@/components/tickets/resolution-dialog'
 import type { TicketReminderKind } from '@/lib/reminders/policy'
 import { useDismissable } from '@/components/ui/use-dismissable';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import {
   OPTIONAL_COLUMNS,
   hiddenColumnsFor,
@@ -82,6 +90,8 @@ function useElementWidth(ref: React.RefObject<HTMLElement | null>) {
 const CONVERTIBLE = ['new', 'analyzing', 'triaged', 'needs_info']
 const REJECTABLE = ['new', 'analyzing', 'triaged']
 const CLARIFY_HIDDEN = ['closed', 'rejected', 'merged']
+// Κλείσιμο = ολοκλήρωση της συνδεδεμένης εργασίας· σε ήδη επιλυμένο/κλειστό δεν έχει νόημα.
+const CLOSE_HIDDEN = ['resolved', 'closed', 'rejected', 'merged']
 
 function parsePayload(payload: string | null): Record<string, unknown> | null {
   if (!payload) return null
@@ -108,6 +118,7 @@ function eventLabel(type: string, payload: Record<string, unknown> | null): stri
     case 'clarification_requested': return 'Friendly reminder — ζητήθηκε απάντηση / διευκρίνιση'
     case 'evaluation_requested': return 'Friendly reminder — ζητήθηκε αξιολόγηση για ολοκλήρωση'
     case 'reporter_replied': return 'Απάντησε ο πελάτης'
+    case 'team_replied': return 'Απάντησε η ομάδα'
     case 'merged': return 'Συγχωνεύθηκε'
     case 'absorbed': return 'Απορρόφησε συγχωνευμένο ticket'
     default: return type
@@ -124,6 +135,9 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
   const [histories, setHistories] = useState<Record<string, History>>({})
   const [mergeOpen, setMergeOpen] = useState(false)
   const [clarifyFor, setClarifyFor] = useState<string | null>(null)
+  const [replyFor, setReplyFor] = useState<TicketRow | null>(null)
+  const [closeFor, setCloseFor] = useState<TicketRow | null>(null)
+  const [resolutionPrompt, setResolutionPrompt] = useState<ResolutionPromptInfo | null>(null)
   const headerCbRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
@@ -198,6 +212,35 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
       const res = await rejectTicket({ ticketId, reason: '', notifyReporter: false })
       if (!res.ok) alert(res.error)
       else router.refresh()
+    })
+  }
+
+  /**
+   * Επιλυμένο ticket: η εργασία έχει ήδη ολοκληρωθεί, οπότε το κλείσιμο είναι
+   * μόνο η τελική σφραγίδα — ίδιο action με το μαζικό κλείσιμο της μπάρας.
+   */
+  const closeResolved = (ticketId: string) => {
+    setOpenMenu(null)
+    if (!confirm('Οριστικό κλείσιμο του ticket;')) return
+    startTransition(async () => {
+      const res = await bulkUpdateTicketStatus({ ticketIds: [ticketId], action: 'close' })
+      if (res.updated === 0) alert('Το ticket δεν ήταν σε κατάσταση που επιτρέπει κλείσιμο.')
+      router.refresh()
+    })
+  }
+
+  /** Κλείσιμο ticket = ολοκλήρωση της εργασίας του, με τις ίδιες φόρμες που έχει το board. */
+  const completeTask = (taskId: string, hours: number | null) => {
+    startTransition(async () => {
+      const res = await updateTaskStatus(taskId, 'done', hours)
+      if (res && !res.ok) {
+        if (res.error) alert(res.error)
+        return
+      }
+      setCloseFor(null)
+      const info = await checkResolutionPrompt(taskId)
+      if (info) setResolutionPrompt(info)
+      router.refresh()
     })
   }
 
@@ -416,6 +459,19 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                                   Άνοιγμα εργασίας στο board
                                 </Link>
                               )}
+                              {!CLARIFY_HIDDEN.includes(t.status) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    setAssignOpen(false)
+                                    setReplyFor(t)
+                                  }}
+                                  className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
+                                >
+                                  Απάντηση
+                                </button>
+                              )}
                               {CONVERTIBLE.includes(t.status) && (
                                 <Link
                                   href={`/tickets/${t.id}`}
@@ -464,6 +520,30 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
                                   Friendly reminder
                                 </button>
                               )}
+                              {t.status === 'resolved' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAssignOpen(false)
+                                    closeResolved(t.id)
+                                  }}
+                                  className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
+                                >
+                                  Οριστικό κλείσιμο
+                                </button>
+                              ) : t.taskId && !CLOSE_HIDDEN.includes(t.status) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    setAssignOpen(false)
+                                    setCloseFor(t)
+                                  }}
+                                  className="block w-full px-3 py-2 text-left text-sm text-fluent-neutral-80 hover:bg-fluent-neutral-6"
+                                >
+                                  Κλείσιμο (ολοκλήρωση εργασίας)
+                                </button>
+                              ) : null}
                               {REJECTABLE.includes(t.status) && (
                                 <button
                                   type="button"
@@ -551,6 +631,27 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
         />
       )}
 
+      {replyFor && (
+        <ReplyDialog
+          ticketId={replyFor.id}
+          code={replyFor.code}
+          subject={replyFor.aiTitle ?? replyFor.subject}
+          onClose={() => setReplyFor(null)}
+        />
+      )}
+
+      {closeFor?.taskId && !resolutionPrompt && (
+        <BillableHoursDialog
+          taskTitle={`${closeFor.code} · ${closeFor.aiTitle ?? closeFor.subject}`}
+          billableHours={null}
+          onCancel={() => setCloseFor(null)}
+          onConfirm={(hours) => completeTask(closeFor.taskId!, hours)}
+        />
+      )}
+      {resolutionPrompt && (
+        <ResolutionDialog info={resolutionPrompt} onClose={() => setResolutionPrompt(null)} />
+      )}
+
       {mergeOpen && (
         <MergeDialog
           rows={rows.filter((r) => selected.has(r.id))}
@@ -566,11 +667,102 @@ export function TicketsTable({ rows, users }: { rows: TicketRow[]; users: UserOp
   )
 }
 
+function ReplyDialog({
+  ticketId,
+  code,
+  subject,
+  onClose,
+}: {
+  ticketId: string
+  code: string
+  subject: string
+  onClose: () => void
+}) {
+  useDismissable(onClose);
+
+  const router = useRouter()
+  const [html, setHtml] = useState('')
+  const [plain, setPlain] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [pending, startTransition] = useTransition()
+
+  const send = () =>
+    startTransition(async () => {
+      setError(null)
+      const res = await replyToReporter({ ticketId, message: html })
+      if (res.ok) {
+        onClose()
+        router.refresh()
+      } else setError(res.error)
+    })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ticket-reply-title">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.18 }}
+        className="relative w-full max-w-md rounded-xl bg-white shadow-fluent-16"
+      >
+        <div className="flex items-start justify-between border-b border-black/5 p-4">
+          <div>
+            <h2 id="ticket-reply-title" className="font-display text-lg font-semibold text-fluent-neutral-90">
+              Απάντηση · {code}
+            </h2>
+            <p className="mt-1 text-xs text-fluent-neutral-60">{subject}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="h-8 w-8 shrink-0 rounded-md hover:bg-fluent-neutral-8 flex items-center justify-center text-fluent-neutral-70"
+            aria-label="Κλείσιμο"
+          >
+            <Dismiss20Regular />
+          </button>
+        </div>
+        <div className="space-y-3 p-4">
+          <p className="text-xs text-fluent-neutral-60">
+            Email στον πελάτη και καταγραφή στο νήμα. Η κατάσταση του ticket δεν αλλάζει — για να μπει σε «Αναμονή πελάτη» χρησιμοποίησε το Friendly reminder.
+          </p>
+          <RichTextEditor
+            ariaLabel="Απάντηση προς τον πελάτη"
+            autoFocus
+            disabled={pending}
+            minHeight={160}
+            placeholder="Γράψτε την απάντησή σας προς τον πελάτη…"
+            onChange={(nextHtml, nextPlain) => { setHtml(nextHtml); setPlain(nextPlain) }}
+          />
+          {error && <p role="alert" className="text-sm text-fluent-accent-red">{error}</p>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-black/5 p-4">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={pending}
+            className="rounded-md px-3 py-1.5 text-sm text-fluent-neutral-70 hover:bg-fluent-neutral-8"
+          >
+            Ακύρωση
+          </button>
+          <button
+            type="button"
+            onClick={send}
+            disabled={pending || plain.length < 5}
+            className="rounded-md bg-fluent-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fluent-blue-700 disabled:opacity-50"
+          >
+            {pending ? 'Αποστολή…' : 'Αποστολή απάντησης'}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  )
+}
+
 function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: string; onClose: () => void }) {
   useDismissable(onClose);
 
   const router = useRouter()
-  const [text, setText] = useState('')
+  const [html, setHtml] = useState('')
+  const [plain, setPlain] = useState('')
   const [kind, setKind] = useState<TicketReminderKind>('clarification')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -578,7 +770,7 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
   const send = () =>
     startTransition(async () => {
       setError(null)
-      const res = await requestClarification({ ticketId, message: text, kind })
+      const res = await requestClarification({ ticketId, message: html, kind })
       if (res.ok) {
         onClose()
         router.refresh()
@@ -623,14 +815,12 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
               <option value="evaluation">Αξιολόγηση για ολοκλήρωση</option>
             </select>
           </div>
-          <textarea
-            aria-label="Μήνυμα friendly reminder"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={3000}
-            rows={4}
-            placeholder={kind === 'evaluation' ? 'Ζητήστε επιβεβαίωση ότι το αποτέλεσμα είναι αποδεκτό ή περιγράψτε τι χρειάζεται διόρθωση.' : 'Τι θέλετε να ρωτήσετε τον πελάτη;'}
-            className="w-full rounded-lg border border-fluent-neutral-20 p-3 text-sm text-fluent-neutral-90 focus:border-fluent-blue-500 focus:outline-none"
+          <RichTextEditor
+            ariaLabel="Μήνυμα friendly reminder"
+            disabled={pending}
+            minHeight={130}
+            placeholder={kind === 'evaluation' ? 'Ζητήστε επιβεβαίωση ότι το αποτέλεσμα είναι αποδεκτό…' : 'Τι θέλετε να ρωτήσετε τον πελάτη;'}
+            onChange={(nextHtml, nextPlain) => { setHtml(nextHtml); setPlain(nextPlain) }}
           />
           {error && <p className="text-sm text-fluent-accent-red">{error}</p>}
         </div>
@@ -646,7 +836,7 @@ function ClarifyDialog({ ticketId, code, onClose }: { ticketId: string; code: st
           <button
             type="button"
             onClick={send}
-            disabled={pending || text.trim().length < 5}
+            disabled={pending || plain.length < 5}
             className="rounded-md bg-fluent-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fluent-blue-700 disabled:opacity-50"
           >
             {pending ? 'Αποστολή…' : kind === 'evaluation' ? 'Αποστολή για αξιολόγηση' : 'Αποστολή reminder'}

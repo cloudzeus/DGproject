@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { richTextToPlain } from '@/lib/rich-text';
 import {
   graphIsConfigured,
   postTeamsChannelMessage,
@@ -62,7 +63,7 @@ function buildCardHtml(task: {
   const creator = task.creator.name ?? task.creator.email;
 
   const desc = task.description?.trim()
-    ? `<blockquote style="margin:8px 0 0;padding:8px 12px;border-left:3px solid #E5E5E5;color:#424242;white-space:pre-wrap;">${escapeHtml(task.description)}</blockquote>`
+    ? `<blockquote style="margin:8px 0 0;padding:8px 12px;border-left:3px solid #E5E5E5;color:#424242;white-space:pre-wrap;">${escapeHtml(richTextToPlain(task.description))}</blockquote>`
     : '';
 
   return `

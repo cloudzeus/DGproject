@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { richTextToPlain } from '@/lib/rich-text'
 
 /**
  * Όταν ολοκληρωθεί το task ενός ticket, ετοιμάζεται προσχέδιο εγγραφής γνωσιακής
@@ -19,8 +20,8 @@ export async function generateKbDraft(ticketId: string): Promise<void> {
 
   const draft = {
     title: ticket.subject.slice(0, 190),
-    problem: ticket.body.trim().slice(0, 4000),
-    solution: (ticket.resolutionSummary ?? '').trim().slice(0, 4000),
+    problem: richTextToPlain(ticket.body).slice(0, 4000),
+    solution: richTextToPlain(ticket.resolutionSummary).slice(0, 4000),
     tags: [] as string[],
     categoryId: null,
     newCategoryName: null,

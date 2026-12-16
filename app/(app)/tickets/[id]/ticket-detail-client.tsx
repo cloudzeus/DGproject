@@ -12,6 +12,7 @@ import {
 } from '../actions'
 import { saveResolution } from '../resolution-actions'
 import { ThreadList, ClarificationBox, type ThreadMessage } from '@/components/tickets/clarification-thread'
+import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { TicketAttachmentUpload } from '@/components/tickets/attachment-upload'
 import type { TaskPriority, TicketCategory, TicketStatus } from '@prisma/client'
 
@@ -40,6 +41,9 @@ type TicketView = {
   aiConfidence: number | null
   aiError: string | null
   resolutionSummary: string | null
+  /** Καθαρισμένα στον server — μπαίνουν αυτούσια στον editor. */
+  aiDescriptionHtml: string
+  resolutionSummaryHtml: string
   task: { id: string; title: string; status: string; projectId: string; projectName: string } | null
 }
 
@@ -87,6 +91,7 @@ function eventLabel(type: string, payload: Record<string, unknown> | null): stri
     case 'emailed': return 'Στάλθηκε email στον χρήστη'
     case 'kb_draft': return 'Δημιουργήθηκε πρόχειρο για τη γνωσιακή βάση'
     case 'resolution_written': return 'Καταγράφηκε η λύση'
+    case 'team_replied': return 'Απάντησε η ομάδα'
     case 'closed': return 'Έκλεισε'
     case 'rejected': return `Απορρίφθηκε${payload?.reason ? `: ${String(payload.reason)}` : ''}`
     case 'note': return 'Επεξεργασία από διαχειριστή'
@@ -107,6 +112,7 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
 
   const [title, setTitle] = useState(ticket.aiTitle ?? ticket.subject)
   const [description, setDescription] = useState(ticket.aiDescription ?? ticket.body)
+  const initialDescriptionHtml = ticket.aiDescriptionHtml
   const [category, setCategory] = useState<TicketCategory>(ticket.aiCategory ?? 'other')
   const [priority, setPriority] = useState<TaskPriority>(ticket.priority ?? ticket.aiPriority ?? 'medium')
   const [projectId, setProjectId] = useState(ticket.aiSuggestedProjectId ?? '')
@@ -275,12 +281,12 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
           />
 
           <label className="mt-3 block text-xs font-semibold text-fluent-neutral-60 mb-1">Τεχνική περιγραφή</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+          <RichTextEditor
+            ariaLabel="Τεχνική περιγραφή"
+            defaultValue={initialDescriptionHtml}
             disabled={!isOpen}
-            rows={8}
-            className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm leading-relaxed focus:border-fluent-blue-500 focus:outline-none disabled:bg-neutral-50"
+            minHeight={190}
+            onChange={(html) => setDescription(html)}
           />
 
           <div className="mt-3 grid grid-cols-2 gap-3">
@@ -396,11 +402,10 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
             {showReject && (
               <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3">
                 <label className="block text-xs font-semibold text-red-800 mb-1">Λόγος απόρριψης (προαιρετικά)</label>
-                <textarea
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  rows={2}
-                  className="w-full rounded-md border border-red-200 px-3 py-2 text-sm"
+                <RichTextEditor
+                  ariaLabel="Λόγος απόρριψης"
+                  minHeight={80}
+                  onChange={(html) => setRejectReason(html)}
                 />
                 <div className="mt-2 flex gap-2">
                   <button
@@ -441,7 +446,7 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
 
         {/* ─── Resolution ─── */}
         {(ticket.status === 'converted' || ticket.status === 'resolved') && (
-          <ResolutionSection ticketId={ticket.id} initial={ticket.resolutionSummary} />
+          <ResolutionSection ticketId={ticket.id} initial={ticket.resolutionSummary} initialHtml={ticket.resolutionSummaryHtml} />
         )}
 
         {/* ─── Knowledge Base ─── */}
@@ -514,8 +519,9 @@ export function TicketDetailClient({ ticket, attachments, messages, projects, us
   )
 }
 
-function ResolutionSection({ ticketId, initial }: { ticketId: string; initial: string | null }) {
+function ResolutionSection({ ticketId, initial, initialHtml }: { ticketId: string; initial: string | null; initialHtml: string }) {
   const [text, setText] = useState(initial ?? '')
+  const [plain, setPlain] = useState((initial ?? '').replace(/<[^>]*>/g, '').trim())
   const [saved, setSaved] = useState(Boolean(initial))
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -534,23 +540,23 @@ function ResolutionSection({ ticketId, initial }: { ticketId: string; initial: s
       <p className="text-xs text-fluent-neutral-60 mb-3">
         Περιγραφή της λύσης από τον τεχνικό — τροφοδοτεί το προσχέδιο της γνωσιακής βάσης.
       </p>
-      <textarea
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
+      <RichTextEditor
+        ariaLabel="Η λύση"
+        defaultValue={initialHtml}
+        minHeight={140}
+        placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Ό,τι γράψετε φεύγει αυτούσιο στον πελάτη."
+        onChange={(html, nextPlain) => {
+          setText(html)
+          setPlain(nextPlain)
           setSaved(false)
         }}
-        maxLength={4000}
-        rows={5}
-        placeholder="Τι προκαλούσε το πρόβλημα και πώς λύθηκε; Ό,τι γράψετε φεύγει αυτούσιο στον πελάτη."
-        className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm leading-relaxed focus:border-fluent-blue-500 focus:outline-none"
       />
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={save}
-          disabled={pending || !text.trim() || saved}
+          disabled={pending || plain.length === 0 || saved}
           className="rounded-md bg-fluent-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fluent-blue-700 disabled:opacity-50"
         >
           {saved ? 'Αποθηκεύτηκε ✓' : pending ? 'Αποθήκευση…' : 'Αποθήκευση'}

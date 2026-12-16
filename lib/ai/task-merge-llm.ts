@@ -1,4 +1,5 @@
 import { maskTaskMergePii, normalizeTaskMergeGroups, type TaskMergeGroup } from './task-merge-rules'
+import { richTextToPlain } from '@/lib/rich-text'
 
 export type MergeLlmTask = {
   id: string
@@ -94,7 +95,7 @@ function taskPayload(tasks: MergeLlmTask[]): string {
     return JSON.stringify({
       id: task.id,
       title: maskTaskMergePii(task.title).slice(0, 250),
-      description: maskTaskMergePii(task.description ?? '').slice(0, 1800),
+      description: maskTaskMergePii(richTextToPlain(task.description ?? '')).slice(0, 1800),
       status: task.status,
       priority: task.priority,
       questions,

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Send20Regular } from '@fluentui/react-icons';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { replyToPortalTicket } from '../../actions';
 
 export function PortalTicketReply({
@@ -15,6 +16,9 @@ export function PortalTicketReply({
 }) {
   const router = useRouter();
   const [body, setBody] = useState('');
+  const [plain, setPlain] = useState('');
+  // Ο editor είναι μη ελεγχόμενος: για να καθαρίσει μετά την αποστολή τον ξαναστήνουμε.
+  const [editorKey, setEditorKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -29,22 +33,23 @@ export function PortalTicketReply({
       {sent && <p className="mb-2 text-sm text-green-700">Η απάντησή σας καταγράφηκε.</p>}
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
 
-      <textarea
-        value={body}
-        onChange={(e) => {
-          setBody(e.target.value);
+      <RichTextEditor
+        key={editorKey}
+        ariaLabel="Η απάντησή σας"
+        disabled={pending}
+        minHeight={110}
+        placeholder="Η απάντησή σας…"
+        onChange={(html, nextPlain) => {
+          setBody(html);
+          setPlain(nextPlain);
           setSent(false);
         }}
-        rows={3}
-        maxLength={3000}
-        placeholder="Η απάντησή σας…"
-        className="w-full px-3 py-2 rounded-md border border-fluent-neutral-20 text-sm focus:border-fluent-blue-500 focus:outline-none"
       />
       <Button
         className="mt-2"
         variant="primary"
         icon={<Send20Regular />}
-        disabled={pending || !body.trim()}
+        disabled={pending || plain.length === 0}
         onClick={() =>
           startTransition(async () => {
             setError(null);
@@ -54,6 +59,8 @@ export function PortalTicketReply({
               return;
             }
             setBody('');
+            setPlain('');
+            setEditorKey((k) => k + 1);
             setSent(true);
             router.refresh();
           })

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToHtml, richTextToPlain, sanitizeRichText } from '@/lib/rich-text';
 import { uploadFileToCDN, deleteFileFromCDN } from '@/lib/bunnycdn';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { buildEmailTag, buildHiddenTagFooter } from '@/lib/email-tag';
@@ -123,7 +124,7 @@ async function notifyQuestionCreated(params: {
       email: askedBy.email,
       caption: `έθεσε ερώτηση · ${formatGreekDateTime(createdAt)}`,
     })}
-    ${quote({ body, tone: 'info' })}
+    ${quote({ body: richTextToHtml(body), tone: 'info', html: true })}
     ${attachmentsBlock(attachments ?? [])}
     ${infoCard(
       `<div style="font-size:12px;color:${EBRAND.textSoft};line-height:1.55;">
@@ -247,7 +248,7 @@ async function notifyAnswerCreated(params: {
       email: asker.email,
       caption: `Στάλθηκε · ${formatGreekDateTime(questionCreatedAt)}`,
     })}
-    ${quote({ body: question, tone: 'neutral' })}
+    ${quote({ body: richTextToHtml(question), tone: 'neutral', html: true })}
     ${attachmentsBlock(questionAttachments)}
 
     ${sectionHeader({ label: 'Η απάντηση', color: EBRAND.success })}
@@ -256,7 +257,7 @@ async function notifyAnswerCreated(params: {
       email: answeredBy.email,
       caption: `Απάντησε · ${formatGreekDateTime(answeredAt)}`,
     })}
-    ${quote({ body: answer, tone: 'success' })}
+    ${quote({ body: richTextToHtml(answer), tone: 'success', html: true })}
     ${attachmentsBlock(answerAttachments)}
   `;
 
@@ -309,13 +310,14 @@ export async function askTaskQuestion(
   const project = await loadProjectAccess(projectId, user.id, user.role);
 
   const askedToId = String(formData.get('askedToId') ?? '').trim();
-  const question = String(formData.get('question') ?? '').trim();
+  const question = sanitizeRichText(String(formData.get('question') ?? ''));
+  const questionPlain = richTextToPlain(question);
   const parentIdRaw = String(formData.get('parentId') ?? '').trim();
   const parentId = parentIdRaw.length > 0 ? parentIdRaw : null;
 
   if (!askedToId) return { ok: false as const, error: 'Επίλεξε παραλήπτη.' };
-  if (question.length < 2) return { ok: false as const, error: 'Η ερώτηση είναι πολύ σύντομη.' };
-  if (question.length > 4000) return { ok: false as const, error: 'Η ερώτηση είναι πολύ μεγάλη.' };
+  if (questionPlain.length < 2) return { ok: false as const, error: 'Η ερώτηση είναι πολύ σύντομη.' };
+  if (question.length > RICH_TEXT_MAX_LENGTH) return { ok: false as const, error: 'Η ερώτηση είναι πολύ μεγάλη.' };
   if (askedToId === user.id) return { ok: false as const, error: 'Δεν μπορείς να ρωτήσεις τον εαυτό σου.' };
 
   const task = await prisma.task.findUnique({
@@ -407,9 +409,9 @@ export async function answerTaskQuestion(
   const user = await requireSession();
   await loadProjectAccess(projectId, user.id, user.role);
 
-  const answer = String(formData.get('answer') ?? '').trim();
-  if (answer.length < 1) return { ok: false as const, error: 'Η απάντηση δεν μπορεί να είναι κενή.' };
-  if (answer.length > 4000) return { ok: false as const, error: 'Η απάντηση είναι πολύ μεγάλη.' };
+  const answer = sanitizeRichText(String(formData.get('answer') ?? ''));
+  if (richTextToPlain(answer).length < 1) return { ok: false as const, error: 'Η απάντηση δεν μπορεί να είναι κενή.' };
+  if (answer.length > RICH_TEXT_MAX_LENGTH) return { ok: false as const, error: 'Η απάντηση είναι πολύ μεγάλη.' };
 
   const existing = await prisma.taskQuestion.findUnique({
     where: { id: questionId },
