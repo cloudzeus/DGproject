@@ -3,11 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from '@/lib/rich-text'
 import { visibilityForAuthor, type CommentVisibility } from '@/lib/comments/visibility'
 import { canSetTaskVisibility } from '@/lib/tasks/visibility'
 import { notifyCustomerComment } from '@/lib/notifications/customer'
 
-const MAX_LEN = 5000
+const MAX_LEN = RICH_TEXT_MAX_LENGTH
 
 /**
  * Επιβεβαιώνει ότι ο χρήστης έχει πρόσβαση στην εργασία μέσω του έργου της.
@@ -42,8 +43,8 @@ export async function addTaskComment(input: {
   // Οι πελάτες σχολιάζουν από το portal, με δικό του action και δικό του scope.
   if (session.user.userType === 'customer') return { ok: false as const, error: 'Μη διαθέσιμο.' }
 
-  const content = input.content.trim().slice(0, MAX_LEN)
-  if (!content) return { ok: false as const, error: 'Το σχόλιο είναι κενό.' }
+  const content = sanitizeRichText(input.content).slice(0, MAX_LEN)
+  if (richTextToPlain(content).length === 0) return { ok: false as const, error: 'Το σχόλιο είναι κενό.' }
 
   const isPrivileged = session.user.role === 'admin' || session.user.role === 'manager'
   const access = await assertTaskAccess(input.taskId, session.user.id, isPrivileged)

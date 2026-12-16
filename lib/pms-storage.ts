@@ -2,6 +2,7 @@
 
 import { uploadFileToCDN, getCDNUrl, deleteFileFromCDN } from './bunnycdn';
 import { prisma } from './prisma';
+import { richTextToPlain } from '@/lib/rich-text';
 
 export interface PMSExportData {
   projectId: string;
@@ -104,7 +105,7 @@ export async function storeTaskToCDN(taskId: string): Promise<string> {
     const taskData = {
       id: task.id,
       title: task.title,
-      description: task.description,
+      description: richTextToPlain(task.description ?? ''),
       status: task.status,
       priority: task.priority,
       dueDate: task.dueDate,

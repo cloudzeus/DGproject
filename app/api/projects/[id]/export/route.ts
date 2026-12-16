@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { richTextToPlain } from '@/lib/rich-text';
 import {
   STATUS_LABELS_EL,
   PRIORITY_LABELS_EL,
@@ -159,7 +160,7 @@ export async function GET(
       estimatedHours: t.estimatedHours ?? '',
       assignees: t.assignees.map((a) => a.user.name ?? a.user.email).join(', '),
       creator: t.creator.name ?? t.creator.email,
-      description: t.description ?? '',
+      description: richTextToPlain(t.description ?? ''),
     });
     styleRow(r, i % 2 === 1);
     if (t.dueDate && t.dueDate < now && t.status !== 'done' && t.status !== 'cancelled') {

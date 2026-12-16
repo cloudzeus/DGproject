@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
+import { richTextToHtml } from '@/lib/rich-text'
 import { TICKET_PUBLIC_STATUS_LABEL, publicEventLabel } from '@/lib/tickets/status-labels'
 import { PublicReplyForm } from '@/components/tickets/public-reply-form'
 
@@ -172,7 +173,10 @@ export default async function TicketStatusPage({ params }: { params: Promise<{ t
                     <p className="text-xs font-semibold text-neutral-500">
                       {outbound ? 'Η ομάδα' : 'Εσείς'}
                     </p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-800">{m.body}</p>
+                    <div
+                      className="mt-1 text-sm text-neutral-800 prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+                      dangerouslySetInnerHTML={{ __html: richTextToHtml(m.body) }}
+                    />
                     <p className="mt-1 text-xs text-neutral-500">{fmt.format(m.createdAt)}</p>
                   </div>
                 </div>

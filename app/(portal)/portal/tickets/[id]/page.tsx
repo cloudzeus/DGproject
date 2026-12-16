@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { richTextToHtml } from '@/lib/rich-text';
 import { getPortalScope } from '@/lib/portal/scope';
 import { TICKET_PUBLIC_STATUS_LABEL, publicEventLabel } from '@/lib/tickets/status-labels';
 import { PortalTicketReply } from './portal-ticket-reply';
@@ -89,7 +90,10 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
         <p className="text-xs font-semibold uppercase tracking-wider text-fluent-neutral-50">
           Το αίτημα
         </p>
-        <p className="mt-1 whitespace-pre-wrap text-sm text-fluent-neutral-80">{ticket.body}</p>
+        <div
+          className="mt-1 text-sm text-fluent-neutral-80 prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+          dangerouslySetInnerHTML={{ __html: richTextToHtml(ticket.body) }}
+        />
       </div>
 
       {(ticket.attachments.length > 0 || canReply) && (
@@ -133,9 +137,10 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
       {ticket.resolutionSummary && (
         <div className="mt-4 rounded-xl border border-[#b7e0b7] bg-[#f1faf1] p-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0f7b0f]">Λύση</p>
-          <p className="mt-1 text-sm text-fluent-neutral-80 whitespace-pre-wrap">
-            {ticket.resolutionSummary}
-          </p>
+          <div
+            className="mt-1 text-sm text-fluent-neutral-80 prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+            dangerouslySetInnerHTML={{ __html: richTextToHtml(ticket.resolutionSummary) }}
+          />
         </div>
       )}
 
@@ -168,9 +173,10 @@ export default async function PortalTicket({ params }: { params: Promise<{ id: s
                   <p className="text-xs font-semibold text-fluent-neutral-60">
                     {outbound ? 'Η ομάδα' : 'Εσείς'}
                   </p>
-                  <p className="mt-1 text-sm text-fluent-neutral-80 whitespace-pre-wrap break-words">
-                    {m.body}
-                  </p>
+                  <div
+                    className="mt-1 text-sm text-fluent-neutral-80 prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+                    dangerouslySetInnerHTML={{ __html: richTextToHtml(m.body) }}
+                  />
                   <p className="mt-1 text-[11px] text-fluent-neutral-50">
                     {fmt.format(m.createdAt)}
                   </p>

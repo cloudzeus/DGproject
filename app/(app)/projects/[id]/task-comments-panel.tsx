@@ -6,10 +6,13 @@ import { Comment20Regular, Send20Regular, Delete20Regular } from '@fluentui/reac
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { addTaskComment, setCommentVisibility, deleteTaskComment } from './comment-actions';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 
 export type TaskCommentInfo = {
   id: string;
   content: string;
+  /** Καθαρισμένο HTML από τον server (richTextToHtml). */
+  contentHtml: string;
   visibility: 'internal' | 'shared';
   createdAt: string;
   author: { id: string; name: string; email: string; avatarUrl?: string };
@@ -38,6 +41,9 @@ export function TaskCommentsPanel({
 }) {
   const router = useRouter();
   const [content, setContent] = useState('');
+  const [contentPlain, setContentPlain] = useState('');
+  // Μη ελεγχόμενος editor — καθαρίζει με remount μετά την υποβολή.
+  const [editorKey, setEditorKey] = useState(0);
   const [shared, setShared] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -112,9 +118,10 @@ export function TaskCommentsPanel({
                   {fmt.format(new Date(c.createdAt))}
                 </span>
               </div>
-              <p className="mt-0.5 text-sm text-fluent-neutral-80 whitespace-pre-wrap break-words">
-                {c.content}
-              </p>
+              <div
+                className="mt-0.5 text-sm text-fluent-neutral-80 prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+                dangerouslySetInnerHTML={{ __html: c.contentHtml }}
+              />
               {c.author.id === currentUserId && (
                 <div className="mt-1 flex items-center gap-3">
                   {!c.authorIsCustomer && (
@@ -148,13 +155,13 @@ export function TaskCommentsPanel({
 
       {canComment && (
         <div className="mt-3 pt-3 border-t border-black/5 space-y-2">
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            rows={3}
-            maxLength={5000}
+          <RichTextEditor
+            key={editorKey}
+            ariaLabel="Νέο σχόλιο"
+            disabled={pending}
+            minHeight={90}
             placeholder="Γράψε σχόλιο…"
-            className="w-full px-3 py-2 rounded-lg border border-fluent-neutral-20 text-sm focus:border-fluent-blue-500 focus:outline-none"
+            onChange={(html, plain) => { setContent(html); setContentPlain(plain) }}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <label className="flex items-center gap-2 text-xs text-fluent-neutral-70 cursor-pointer">
@@ -169,7 +176,7 @@ export function TaskCommentsPanel({
               size="sm"
               variant="primary"
               icon={<Send20Regular />}
-              disabled={pending || !content.trim()}
+              disabled={pending || contentPlain.length === 0}
               onClick={() =>
                 run(
                   () =>
@@ -180,6 +187,8 @@ export function TaskCommentsPanel({
                     }),
                   () => {
                     setContent('');
+                    setContentPlain('');
+                    setEditorKey((k) => k + 1);
                     setShared(false);
                   },
                 )

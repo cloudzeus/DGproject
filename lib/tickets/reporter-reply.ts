@@ -4,6 +4,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { createNotifications } from '@/lib/notifications'
+import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from '@/lib/rich-text'
 
 /**
  * Γράφει TicketMessage(inbound) + TicketEvent('reporter_replied'), επιστρέφει το
@@ -18,6 +19,10 @@ export async function recordReporterReply(input: {
   /** RFC 5322 Message-Id, μόνο για απαντήσεις που ήρθαν με email. */
   inboundMessageId?: string
 }): Promise<boolean> {
+  // Το σώμα έρχεται από έξω — και από τη φόρμα και από email πελάτη, που μπορεί
+  // να είναι HTML. Καθαρίζεται ΕΔΩ, στο ένα σημείο που τα γράφει και τα δύο.
+  const body = sanitizeRichText(input.body).slice(0, RICH_TEXT_MAX_LENGTH)
+
   const ticket = await prisma.ticket.findUnique({
     where: { id: input.ticketId },
     select: { id: true, code: true, status: true, statusBeforeInfo: true, taskId: true },
@@ -38,7 +43,7 @@ export async function recordReporterReply(input: {
         data: {
           ticketId: ticket.id,
           direction: 'inbound',
-          body: input.body,
+          body,
           inboundMessageId: input.inboundMessageId ?? null,
         },
       }),
@@ -84,7 +89,7 @@ export async function recordReporterReply(input: {
     userIds.map((userId) => ({
       userId,
       title: `Απάντηση πελάτη — ${ticket.code}`,
-      message: input.body.slice(0, 140),
+      message: richTextToPlain(body).slice(0, 140),
       type: 'ticket' as const,
       link: `/tickets/${ticket.id}`,
     })),

@@ -1,6 +1,8 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { RichText } from '@/components/ui/rich-text';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -161,11 +163,12 @@ export function CustomerQuestionsSection({
               </label>
               <label className="block text-xs text-gray-600">
                 Ερώτημα
-                <textarea
-                  rows={3}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
+                <RichTextEditor
+                  ariaLabel="Ερώτημα προς τον πελάτη"
+                  className="mt-1"
+                  disabled={pending}
+                  minHeight={90}
+                  onChange={(html) => setText(html)}
                 />
               </label>
               <div className="flex justify-end">
@@ -211,7 +214,7 @@ export function CustomerQuestionsSection({
             return (
               <li key={q.id} className="p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="min-w-0 flex-1 whitespace-pre-line text-sm font-medium text-gray-900">{q.question}</p>
+                  <RichText className="min-w-0 flex-1 text-sm font-medium text-gray-900" value={q.question} />
                   {q.answeredAt ? (
                     <span className="shrink-0 rounded bg-green-50 px-2 py-0.5 text-xs text-green-800">
                       Απαντήθηκε σε {formatDurationGr(new Date(q.createdAt), new Date(q.answeredAt))}
@@ -235,9 +238,9 @@ export function CustomerQuestionsSection({
                 </p>
 
                 {q.answer && (
-                  <blockquote className="mt-2 whitespace-pre-line border-l-2 border-green-400 bg-gray-50 px-3 py-2 text-sm text-gray-800">
-                    {q.answer}
-                  </blockquote>
+                  <div className="mt-2 border-l-2 border-green-400 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                    <RichText value={q.answer} />
+                  </div>
                 )}
 
                 {!isCustomer && !q.answeredAt && (
@@ -301,12 +304,11 @@ export function CustomerQuestionsSection({
 
                 {canAnswer && (
                   <div className="mt-2 space-y-2">
-                    <textarea
-                      rows={3}
-                      aria-label="Η απάντησή σας"
-                      value={answers[q.id] ?? ''}
-                      onChange={(e) => setAnswers((s) => ({ ...s, [q.id]: e.target.value }))}
-                      className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                    <RichTextEditor
+                      ariaLabel="Η απάντησή σας"
+                      disabled={pending}
+                      minHeight={90}
+                      onChange={(html) => setAnswers((s) => ({ ...s, [q.id]: html }))}
                     />
                     <button
                       type="button"

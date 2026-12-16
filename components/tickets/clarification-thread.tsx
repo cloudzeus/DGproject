@@ -3,10 +3,16 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { requestClarification } from '@/app/(app)/tickets/followup-actions'
+import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { TicketAttachmentUpload } from '@/components/tickets/attachment-upload'
 import type { TicketReminderKind } from '@/lib/reminders/policy'
 
-export type ThreadMessage = { id: string; direction: string; body: string; createdAt: string | Date }
+/**
+ * `bodyHtml`: ΗΔΗ καθαρισμένο HTML — ο παραγωγός (server) το περνά από το
+ * `richTextToHtml`. Το όνομα είναι σκόπιμα διαφορετικό από το `body` της βάσης,
+ * ώστε ο compiler να δείξει όποιον ξεχάσει τον καθαρισμό.
+ */
+export type ThreadMessage = { id: string; direction: string; bodyHtml: string; createdAt: string | Date }
 
 export function ThreadList({ messages }: { messages: ThreadMessage[] }) {
   if (messages.length === 0) return null
@@ -17,7 +23,10 @@ export function ThreadList({ messages }: { messages: ThreadMessage[] }) {
           <p className="mb-1 text-[11px] font-semibold text-fluent-neutral-60">
             {m.direction === 'outbound' ? 'Ομάδα' : 'Πελάτης'} · {new Date(m.createdAt).toLocaleString('el-GR')}
           </p>
-          <p className="whitespace-pre-wrap">{m.body}</p>
+          <div
+            className="prose prose-sm max-w-none break-words [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1"
+            dangerouslySetInnerHTML={{ __html: m.bodyHtml }}
+          />
         </div>
       ))}
     </div>
@@ -39,6 +48,8 @@ export function ClarificationBox({
 }) {
   const router = useRouter()
   const [text, setText] = useState('')
+  const [plain, setPlain] = useState('')
+  const [editorKey, setEditorKey] = useState(0)
   const [kind, setKind] = useState<TicketReminderKind>('clarification')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -49,6 +60,8 @@ export function ClarificationBox({
       const res = await requestClarification({ ticketId, message: text, kind })
       if (res.ok) {
         setText('')
+        setPlain('')
+        setEditorKey((k) => k + 1)
         router.refresh()
       } else setError(res.error)
     })
@@ -68,21 +81,20 @@ export function ClarificationBox({
           <option value="evaluation">Αξιολόγηση για ολοκλήρωση</option>
         </select>
       </div>
-      <textarea
-        aria-label={kind === 'evaluation' ? 'Μήνυμα αξιολόγησης' : 'Ερώτηση διευκρίνισης'}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={3000}
-        rows={3}
-        placeholder={kind === 'evaluation' ? 'Ζητήστε από τον πελάτη να επιβεβαιώσει το αποτέλεσμα ή να περιγράψει τι χρειάζεται διόρθωση.' : 'Τι θέλετε να ρωτήσετε τον πελάτη;'}
-        className="w-full rounded-md border border-neutral-300 bg-white p-2.5 text-sm focus:border-fluent-blue-500 focus:outline-none"
+      <RichTextEditor
+        key={editorKey}
+        ariaLabel={kind === 'evaluation' ? 'Μήνυμα αξιολόγησης' : 'Ερώτηση διευκρίνισης'}
+        disabled={pending || disabled}
+        minHeight={110}
+        placeholder={kind === 'evaluation' ? 'Ζητήστε επιβεβαίωση του αποτελέσματος…' : 'Τι θέλετε να ρωτήσετε τον πελάτη;'}
+        onChange={(html, nextPlain) => { setText(html); setPlain(nextPlain) }}
       />
       <p className="text-[11px] text-fluent-neutral-60">
         Αποστέλλεται στον πελάτη αυτούσιο το κείμενό σας — email και ειδοποίηση — και καταγράφεται στο νήμα.
       </p>
       {error && <p className="text-xs text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={send} disabled={pending || disabled || text.trim().length < 5}
+        <button type="button" onClick={send} disabled={pending || disabled || plain.length < 5}
           className="rounded-md bg-fluent-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-fluent-blue-700 disabled:opacity-50">
           {pending ? 'Αποστολή…' : kind === 'evaluation' ? 'Αποστολή για αξιολόγηση' : 'Αποστολή reminder'}
         </button>

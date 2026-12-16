@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
+import { RichText } from '@/components/ui/rich-text';
 import type { FriendlyReminderKind } from '@/lib/reminders/policy';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -219,9 +220,11 @@ function DrawerContent({ task, currentUserId, onClose, onEdit, onDelete, onSendR
 
           <div className="mb-6">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-fluent-neutral-60 mb-2">Περιγραφή</h3>
-            <p className="text-sm text-fluent-neutral-80 leading-relaxed whitespace-pre-wrap">
-              {task.description || <span className="text-fluent-neutral-50 italic">Χωρίς περιγραφή.</span>}
-            </p>
+            {task.description ? (
+              <RichText className="text-sm text-fluent-neutral-80 leading-relaxed" value={task.description} />
+            ) : (
+              <p className="text-sm italic text-fluent-neutral-50">Χωρίς περιγραφή.</p>
+            )}
           </div>
 
           {canSendReminder && onSendReminder && (

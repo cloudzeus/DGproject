@@ -8,6 +8,7 @@ const {
   sendTicketStatusEmail,
   sendTicketResolvedEmail,
   sendTicketEvaluationEmail,
+  sendTicketReplyEmail,
 } = require('@/lib/tickets/emails') as typeof import('@/lib/tickets/emails');
 
 const input = {
@@ -61,5 +62,17 @@ test('evaluation reminder asks for acceptance and keeps the reply path', async (
   assert.match(sent[0].subject, /\[TKT-2026-001\] Αξιολόγηση για ολοκλήρωση/);
   assert.match(sent[0].html, /αξιολογήστε το αποτέλεσμα/);
   assert.match(sent[0].html, /Παρακαλώ επιβεβαιώστε ότι το αποτέλεσμα σας καλύπτει/);
+  assert.ok(sent[0].html.includes(TASK_REPLY_INSTRUCTIONS));
+});
+
+test('η απάντηση της ομάδας φεύγει με το μήνυμα και οδηγίες απάντησης', async () => {
+  const sent = await captureSend(() =>
+    sendTicketReplyEmail({ ...input, senderName: 'Μηχανικός', message: 'Το διορθώσαμε στο staging.' }),
+  );
+
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].subject, /TKT-2026-001/);
+  assert.ok(sent[0].html.includes('Το διορθώσαμε στο staging.'));
+  assert.ok(sent[0].html.includes('Μηχανικός'));
   assert.ok(sent[0].html.includes(TASK_REPLY_INSTRUCTIONS));
 });

@@ -1,5 +1,6 @@
 import { sendEmail } from '@/lib/mailgun'
 import { emailLayout, metaTable, quote, appUrl, escapeHtml } from '@/lib/email-templates'
+import { richTextToHtml } from '@/lib/rich-text'
 
 // Reporter-facing ticket emails (Greek). All senders swallow errors —
 // email failure must never break the ticket pipeline (spec §9).
@@ -97,7 +98,7 @@ export async function sendTicketResolvedEmail(
     },
     body: `
       <p style="font-size:14px;line-height:1.6;">Το αίτημά σας ολοκληρώθηκε. Αν το πρόβλημα επιμένει ή έχετε νέες ερωτήσεις, απαντήστε σε αυτό το email ή υποβάλετε νέο αίτημα.</p>
-      ${input.solution ? quote({ body: input.solution, tone: 'success', caption: 'Η λύση' }) : ''}
+      ${input.solution ? quote({ body: richTextToHtml(input.solution), tone: 'success', caption: 'Η λύση', html: true }) : ''}
       ${input.resolutionTime ? metaTable([{ label: 'Χρόνος επίλυσης', value: input.resolutionTime }]) : ''}
       ${signature(input.senderName)}`,
     actions: [{ label: 'Προβολή αιτήματος', url }],
@@ -152,12 +153,27 @@ export async function sendTicketClarificationEmail(input: TicketEmailInput & { q
     header: { kicker: { text: '💬 Χρειαζόμαστε μια διευκρίνιση', tone: 'info' }, eyebrow: { text: input.code }, title: input.subject },
     body: `
       <p style="font-size:14px;line-height:1.6;">Για να προχωρήσουμε το αίτημά σας, χρειαζόμαστε την απάντησή σας:</p>
-      ${quote({ body: input.question, tone: 'info' })}
+      ${quote({ body: richTextToHtml(input.question), tone: 'info', html: true })}
       <p style="font-size:14px;line-height:1.6;">Απαντήστε από τη σελίδα παρακολούθησης — δεν χρειάζεται σύνδεση.</p>
       ${signature(input.senderName)}`,
     actions: [{ label: 'Απάντηση', url }],
   })
   return safeSend(input.to, `[${input.code}] Χρειαζόμαστε μια διευκρίνιση`, html)
+}
+
+export async function sendTicketReplyEmail(input: TicketEmailInput & { message: string }) {
+  const url = statusUrl(input.publicToken)
+  const html = emailLayout({
+    recipientName: input.reporterName,
+    header: { kicker: { text: '💬 Απάντηση από την ομάδα', tone: 'info' }, eyebrow: { text: input.code }, title: input.subject },
+    body: `
+      ${quote({ body: richTextToHtml(input.message), tone: 'info', caption: 'Μήνυμα της ομάδας', html: true })}
+      <p style="font-size:14px;line-height:1.6;">Αν χρειάζεστε κάτι ακόμη, απαντήστε σε αυτό το email ή από τη σελίδα παρακολούθησης.</p>
+      ${signature(input.senderName)}`,
+    actions: [{ label: 'Άνοιγμα αιτήματος', url }],
+    footerNote: TASK_REPLY_INSTRUCTIONS,
+  })
+  return safeSend(input.to, `[${input.code}] Απάντηση από την ομάδα`, html)
 }
 
 export async function sendTicketEvaluationEmail(input: TicketEmailInput & { message: string }) {
@@ -167,7 +183,7 @@ export async function sendTicketEvaluationEmail(input: TicketEmailInput & { mess
     header: { kicker: { text: '✅ Αξιολόγηση για ολοκλήρωση', tone: 'success' }, eyebrow: { text: input.code }, title: input.subject },
     body: `
       <p style="font-size:14px;line-height:1.6;">Μια μικρή υπενθύμιση: παρακαλούμε αξιολογήστε το αποτέλεσμα και επιβεβαιώστε αν μπορούμε να ολοκληρώσουμε το αίτημα.</p>
-      ${quote({ body: input.message, tone: 'success', caption: 'Μήνυμα της ομάδας' })}
+      ${quote({ body: richTextToHtml(input.message), tone: 'success', caption: 'Μήνυμα της ομάδας', html: true })}
       <p style="font-size:14px;line-height:1.6;">Απαντήστε με την αξιολόγησή σας ή με ό,τι χρειάζεται να διορθωθεί.</p>
       ${signature(input.senderName)}`,
     actions: [{ label: 'Απάντηση και αξιολόγηση', url }],
@@ -199,7 +215,7 @@ export async function sendTicketRejectedEmail(
     },
     body: `
       <p style="font-size:14px;line-height:1.6;">Το αίτημά σας δεν μπορεί να προχωρήσει στην παρούσα μορφή.</p>
-      ${input.reason ? quote({ body: input.reason, tone: 'warning', caption: 'Αιτιολογία' }) : ''}
+      ${input.reason ? quote({ body: richTextToHtml(input.reason), tone: 'warning', caption: 'Αιτιολογία', html: true }) : ''}
       <p style="font-size:14px;line-height:1.6;">Αν πιστεύετε ότι πρόκειται για λάθος, υποβάλετε νέο αίτημα με περισσότερες λεπτομέρειες.</p>`,
   })
   return safeSend(input.to, `[${input.code}] Ενημέρωση για το αίτημά σας`, html)

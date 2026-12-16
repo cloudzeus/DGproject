@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { richTextToHtml } from '@/lib/rich-text';
 import { ProjectDetail } from './project-detail';
 import { listProjectCustomers, loadCustomerQuestions } from '@/lib/customer-questions';
 import { MembersManager } from './members-manager';
@@ -546,6 +547,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       comments: t.comments.map((c) => ({
         id: c.id,
         content: c.content,
+        contentHtml: richTextToHtml(c.content),
         visibility: c.visibility,
         createdAt: c.createdAt.toISOString(),
         author: {

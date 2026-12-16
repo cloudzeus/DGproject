@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { storedToEditorHtml } from '@/components/ui/rich-text';
 import {
   Dismiss20Regular, Attach20Regular, Delete20Regular,
   DocumentPdf20Regular, Image20Regular, Document20Regular,
@@ -157,7 +159,9 @@ export function TaskForm({
   // Refs into uncontrolled inputs so applying a template can prefill them
   // without forcing a full controlled-component refactor.
   const titleRef = useRef<HTMLInputElement>(null);
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  // Ο editor είναι μη ελεγχόμενος: κρατάμε το HTML σε state και τον ξαναστήνουμε με key όταν αλλάζει πρότυπο.
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [descriptionKey, setDescriptionKey] = useState(0);
   const priorityRef = useRef<HTMLSelectElement>(null);
   const estimatedHoursRef = useRef<HTMLInputElement>(null);
 
@@ -186,7 +190,8 @@ export function TaskForm({
 
   function applyTemplate(t: TaskTemplateOption) {
     if (titleRef.current) titleRef.current.value = t.title;
-    if (descriptionRef.current) descriptionRef.current.value = t.description ?? '';
+    setDescription(t.description ?? '');
+    setDescriptionKey((k) => k + 1);
     if (priorityRef.current) priorityRef.current.value = t.priority;
     if (estimatedHoursRef.current)
       estimatedHoursRef.current.value = t.estimatedHours !== null ? String(t.estimatedHours) : '';
@@ -258,15 +263,15 @@ export function TaskForm({
 
       <div>
         <label className="block text-xs font-medium text-fluent-neutral-70 mb-1">Περιγραφή</label>
-        <textarea
-          ref={descriptionRef}
-          name="description"
-          defaultValue={initial?.description ?? ''}
-          rows={3}
-          readOnly={readOnly}
+        <RichTextEditor
+          key={descriptionKey}
+          ariaLabel="Περιγραφή"
+          defaultValue={storedToEditorHtml(description)}
           disabled={readOnly}
-          className={textareaCls}
+          minHeight={100}
+          onChange={(html) => setDescription(html)}
         />
+        <input type="hidden" name="description" value={description} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -507,7 +512,7 @@ export function TaskForm({
         <SaveAsTemplatePanel
           getCurrentValues={() => ({
             title: titleRef.current?.value ?? '',
-            description: descriptionRef.current?.value ?? '',
+            description,
             priority: (priorityRef.current?.value as TaskPriority) ?? 'medium',
             estimatedHours: estimatedHoursRef.current?.value ?? '',
             addToCalendar: addToCalendarChecked,

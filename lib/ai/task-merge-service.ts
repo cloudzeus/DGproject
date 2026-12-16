@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { richTextToPlain } from '@/lib/rich-text'
 import { formatProjectHistory, loadProjectHistory } from '@/lib/tickets/project-history'
 import { createNotifications } from '@/lib/notifications'
 import { sendTrackedEmail } from '@/lib/email-tracking'
@@ -64,7 +65,7 @@ export async function generateTaskMergeProposals(projectId: string, actorId: str
   const history = await loadProjectHistory(projectId)
   const context = formatProjectHistory(
     history,
-    tasks.map((task) => `${task.title} ${task.description ?? ''}`).join('\n'),
+    tasks.map((task) => `${task.title} ${richTextToPlain(task.description ?? '')}`).join('\n'),
     tasks.map((task) => task.id),
   )
   const { groups, meta } = await proposeTaskMerges(tasks, context)

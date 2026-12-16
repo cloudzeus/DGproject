@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { createPortalTicket } from '../../actions';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import {
   ACCEPTED_FILE_ACCEPT,
   ACCEPTED_FILE_HINT,
@@ -15,13 +16,14 @@ export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => 
   const router = useRouter();
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [bodyPlain, setBodyPlain] = useState('');
   const [priority, setPriority] = useState('medium');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const subjectOk = subject.trim().length >= 3;
-  const bodyOk = body.trim().length >= 10;
+  const bodyOk = bodyPlain.length >= 10;
 
   // Τα συνημμένα είναι προαιρετικά εδώ — μηδέν αρχεία δεν είναι σφάλμα.
   const validateFiles = (selected: File[]) =>
@@ -114,20 +116,14 @@ export function PortalNewTicketForm({ onCancel, projectId }: { onCancel?: () => 
         <label htmlFor="portal-ticket-body" className="mb-1 block text-xs font-medium text-fluent-neutral-70">
           Περιγραφή
         </label>
-        <textarea
-          id="portal-ticket-body"
-          name="body"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
+        <RichTextEditor
+          ariaLabel="Περιγραφή αιτήματος"
           disabled={pending}
-          rows={6}
-          maxLength={5000}
-          required
-          minLength={10}
+          minHeight={150}
           placeholder="Τι συμβαίνει, πότε ξεκίνησε, τι έχετε δοκιμάσει…"
-          className="w-full rounded-md border border-fluent-neutral-20 px-3 py-2 text-sm focus:border-fluent-blue-500 focus:outline-none focus:ring-2 focus:ring-fluent-blue-100 disabled:opacity-60"
+          onChange={(html, plain) => { setBody(html); setBodyPlain(plain) }}
         />
-        <p className="mt-1 text-[10px] text-fluent-neutral-60">{body.trim().length}/5000 χαρακτήρες</p>
+        <p className="mt-1 text-[10px] text-fluent-neutral-60">{bodyPlain.length}/5000 χαρακτήρες</p>
       </div>
 
       <div>

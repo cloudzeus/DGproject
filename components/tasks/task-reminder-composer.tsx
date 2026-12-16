@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { Mail20Regular, Send20Regular } from '@fluentui/react-icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -119,15 +120,13 @@ export function TaskReminderComposer({
           </p>
 
           <div>
-            <label htmlFor={`reminder-message-${actorId}`} className="mb-1 block text-xs font-medium text-fluent-neutral-70">Προσωπικό μήνυμα (προαιρετικό)</label>
-            <textarea
-              id={`reminder-message-${actorId}`}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              maxLength={3000}
-              rows={3}
+            <p className="mb-1 block text-xs font-medium text-fluent-neutral-70">Προσωπικό μήνυμα (προαιρετικό)</p>
+            <RichTextEditor
+              ariaLabel="Προσωπικό μήνυμα"
+              disabled={pending}
+              minHeight={90}
               placeholder={kind === 'evaluation' ? 'π.χ. Παρακαλώ επιβεβαιώστε ότι το αποτέλεσμα σας καλύπτει για να κλείσουμε το task.' : 'π.χ. Μπορείς να μας απαντήσεις στο παραπάνω ερώτημα;'}
-              className="w-full rounded-md border border-fluent-neutral-20 bg-white px-3 py-2 text-sm focus:border-fluent-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-fluent-blue-300"
+              onChange={(html) => setMessage(html)}
             />
           </div>
 
@@ -160,7 +159,7 @@ export function TaskReminderComposer({
               size="sm"
               icon={<Send20Regular className="h-4 w-4" />}
               onClick={send}
-              disabled={pending || disabled || recipients.length === 0 || message.length > 3000}
+              disabled={pending || disabled || recipients.length === 0 || message.length > 20000}
             >
               {pending ? 'Αποστολή…' : 'Αποστολή reminder'}
             </Button>

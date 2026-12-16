@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToHtml, richTextToPlain, sanitizeRichText } from '@/lib/rich-text';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { createNotifications } from '@/lib/notifications';
 import { emailLayout, quote, appUrl, formatGreekDateTime } from '@/lib/email-templates';
@@ -59,7 +60,7 @@ async function emailCustomer(params: {
       title: 'Η ομάδα του έργου χρειάζεται μια απάντηση',
     },
     body: `
-      ${quote({ body: params.question, tone: 'info' })}
+      ${quote({ body: richTextToHtml(params.question), tone: 'info', html: true })}
       <p style="font-size:12px;color:#616161;">Στάλθηκε ${formatGreekDateTime(params.askedAt)}</p>`,
     actions: [{ label: 'Απάντηση στο portal', url: appUrl(portalLink(params.projectId)), variant: 'primary' }],
   });
@@ -90,9 +91,9 @@ export async function askCustomerQuestion(
   input: { askedToId: string; question: string; meetingNoteId?: string | null },
 ): Promise<Result<{ id: string }>> {
   const { user, project } = await requireStaffProject(projectId);
-  const question = input.question.trim();
-  if (question.length < 2) return { ok: false, error: 'Το ερώτημα είναι πολύ σύντομο.' };
-  if (question.length > 4000) return { ok: false, error: 'Το ερώτημα είναι πολύ μεγάλο.' };
+  const question = sanitizeRichText(input.question);
+  if (richTextToPlain(question).length < 2) return { ok: false, error: 'Το ερώτημα είναι πολύ σύντομο.' };
+  if (question.length > RICH_TEXT_MAX_LENGTH) return { ok: false, error: 'Το ερώτημα είναι πολύ μεγάλο.' };
   if (!(await isProjectCustomer(projectId, input.askedToId))) {
     return { ok: false, error: 'Ο παραλήπτης δεν είναι χρήστης portal του πελάτη του έργου.' };
   }
@@ -166,8 +167,8 @@ export async function remindCustomerQuestion(projectId: string, questionId: stri
 export async function answerCustomerQuestion(questionId: string, answer: string): Promise<Result> {
   const session = await auth();
   if (!session?.user?.id) return { ok: false, error: 'Απαιτείται σύνδεση.' };
-  const text = answer.trim().slice(0, 5000);
-  if (!text) return { ok: false, error: 'Η απάντηση είναι κενή.' };
+  const text = sanitizeRichText(answer).slice(0, RICH_TEXT_MAX_LENGTH);
+  if (richTextToPlain(text).length === 0) return { ok: false, error: 'Η απάντηση είναι κενή.' };
 
   const q = await prisma.customerQuestion.findUnique({
     where: { id: questionId },
@@ -220,7 +221,7 @@ export async function answerCustomerQuestion(questionId: string, answer: string)
             eyebrow: { text: q.project.name, color: q.project.color ?? undefined },
             title: `Απάντησε σε ${formatDurationGr(q.createdAt, answeredAt)}`,
           },
-          body: `${quote({ body: q.question, tone: 'info' })}${quote({ body: text, tone: 'success' })}`,
+          body: `${quote({ body: richTextToHtml(q.question), tone: 'info', html: true })}${quote({ body: richTextToHtml(text), tone: 'success', html: true })}`,
           actions: [
             { label: 'Άνοιγμα ερωτημάτων', url: appUrl(`/projects/${q.projectId}?tab=questions`), variant: 'primary' },
           ],

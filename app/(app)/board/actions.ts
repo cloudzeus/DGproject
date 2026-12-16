@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@/lib/prisma'
+import { RICH_TEXT_MAX_LENGTH, richTextToHtml, richTextToPlain, sanitizeRichText } from '@/lib/rich-text';
 import { sendTrackedEmail } from '@/lib/email-tracking';
 import { computeInProgressTimerUpdate } from '@/lib/task-in-progress-timer';
 import { createNotifications, notifyTaskStatusChange } from '@/lib/notifications';
@@ -172,8 +173,8 @@ export async function sendTaskReminder(
 
   const kind = parseFriendlyReminderKind(kindInput);
   if (!kind) return { ok: false, error: 'Μη έγκυρος σκοπός υπενθύμισης.' };
-  const custom = customMessage?.trim() ?? '';
-  if (custom.length > 3000) return { ok: false, error: 'Το μήνυμα επιτρέπεται έως 3000 χαρακτήρες.' };
+  const custom = sanitizeRichText(customMessage ?? '');
+  if (custom.length > RICH_TEXT_MAX_LENGTH) return { ok: false, error: 'Το μήνυμα είναι πολύ μεγάλο.' };
 
   const task = await prisma.task.findUnique({
     where: { id: taskId },
@@ -228,7 +229,7 @@ export async function sendTaskReminder(
   const safeTitle = escapeHtml(task.title);
   const safeProject = escapeHtml(task.project.name);
   const safeSender = escapeHtml(sender);
-  const safeMessage = escapeHtml(message);
+  const safeMessage = richTextToHtml(message);
   const notification = friendlyReminderNotification(kind);
 
   // In-app delivery is independent from the mail provider, so a temporary
@@ -236,7 +237,7 @@ export async function sendTaskReminder(
   await createNotifications(recipients.map((recipient) => ({
     userId: recipient.id,
     title: notification.title,
-    message: `Ο/Η ${sender} για «${task.title}» (${task.project.name}): ${message}`,
+    message: `Ο/Η ${sender} για «${task.title}» (${task.project.name}): ${richTextToPlain(message)}`,
     type: notification.type,
     link: taskPath,
   })));
@@ -272,7 +273,7 @@ export async function sendTaskReminder(
         taskId,
         userId: uid,
         note: `task_reminder_${kind}`,
-        bodyPreview: message,
+        bodyPreview: richTextToPlain(message),
       });
       emailed += 1;
     } catch (error) {
